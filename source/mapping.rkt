@@ -40,9 +40,9 @@
 (define (distance->degree-coord posn initial-degree-posn)
   (make-degree-coordinate
    (+ (degree-coordinate-x initial-degree-posn)
-                          (/ (position-x posn) 111320))
+                          (/ (Position-x posn) 111320))
    (+ (degree-coordinate-y initial-degree-posn)
-                          (/ (position-y posn) 111320))
+                          (/ (Position-y posn) 111320))
                           ))
 
 
@@ -88,14 +88,19 @@
   (load-tile-from-url (get-url (coordinates->tile-columns (distance->degree-coord distance coordinates) zoom) zoom))
   )
 
+
+;(: altitude->zoom (Number ))
+
+(provide deg_coordinates->tile)
+
 ; tests
 
-(define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test position
-(define DISTP (make-position 0 0 0)) ; test distance
+(define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test Position
+(define DISTP (make-Position 0 0 0)) ; test distance
 
 ; first test:
 (define ZOOM 10)
-(define DEGREE_COORDINATES_1 (distance->degree-coord (make-position 0 0 0) TESTP))
+(define DEGREE_COORDINATES_1 (distance->degree-coord (make-Position 0 0 0) TESTP))
 
 (define my_x (degree-coordinate-x DEGREE_COORDINATES_1))
 
@@ -118,7 +123,7 @@
 
 ; final-version test
 (define ZOOM_LEVEL 19)
-(define DISTANCE (make-position 0 0 0))
+(define DISTANCE (make-Position 0 0 0))
 
 (define BOLOGNA (make-degree-coordinate 11.3465 44.4942))
 (define SKOPIA (make-degree-coordinate 21.4250 41.9950))
