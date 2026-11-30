@@ -42,32 +42,18 @@
 ;; INITIAL CONDITIONS
 ;; Position heading must agree with the aircraft heading.
 (define INITIAL-POSITION (make-Position 0 0 0))
-(define INITIAL-ALTITUDE 1000)   ; metres
-(define INITIAL-THROTTLE 50)     ; percent
-(define INITIAL-GROUND-AIRCRAFT (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
+;; All airframes start parked at zero altitude, airspeed, and throttle.
+(define INITIAL-CONDITION (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
 (define GROUND-PITCH-LIMIT 12)   ; degrees of nose-up rotation before liftoff
 
 (: initial-aircraft (Airframe -> Aircraft))
-;; Creates a standard airborne aircraft for a plane type: level, heading north,
-;; at INITIAL-ALTITUDE and flying at the plane type's cruise speed.
+;; Gives the selected airframe the shared parked starting state.
 (define (initial-aircraft plane-type)
-  (make-aircraft INITIAL-POSITION
-                 INITIAL-ALTITUDE
-                 (airframe-cruise-speed plane-type)
-                 0       ;heading: north
-                 0       ;pitch: level attitude
-                 0       ;roll: wings level
-                 0       ;vertical speed in metres/second
-                 INITIAL-THROTTLE))
+  INITIAL-CONDITION)
 
 (check-expect (initial-aircraft BOEING-737)
-              (make-aircraft INITIAL-POSITION 1000 140 0 0 0 0 50))
-(check-expect (aircraft-airspeed (initial-aircraft CESSNA-172))
-              (airframe-cruise-speed CESSNA-172))
-
-;; INITIAL-CONDITION : Aircraft
-;; Standard airborne airliner, kept for tests and other modules.
-(define INITIAL-CONDITION (initial-aircraft BOEING-737))
+              (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
+(check-expect (initial-aircraft CESSNA-172) INITIAL-CONDITION)
 
 ;; DT : Number
 ;; Advances 1/30 second of simulated flight per tick, requesting 30 ticks/second.
@@ -102,8 +88,8 @@
                 (* 9.80665 DT)
                 0 0 0 (- (* 9.80665 DT)) 0)
  0.000001)
-(check-expect (ground-reached? INITIAL-CONDITION) #false)
-(check-expect (ground-reached? INITIAL-GROUND-AIRCRAFT) #true)
+(check-expect (ground-reached? FREEFALL-EXAMPLE) #false)
+(check-expect (ground-reached? INITIAL-CONDITION) #true)
 (check-expect
  (ground-reached? (make-aircraft INITIAL-POSITION -1 0 0 0 0 0 0))
  #true)
@@ -112,7 +98,7 @@
 (: initial-flight-view (Airframe Integer Integer -> FlightView))
 ;; Starts the chosen airframe at rest on the ground in the given viewport.
 (define (initial-flight-view plane-type width height)
-  (make-flight-view INITIAL-GROUND-AIRCRAFT plane-type width height #true))
+  (make-flight-view (initial-aircraft plane-type) plane-type width height #true))
 
 (: resize-flight (FlightView Integer Integer -> FlightView))
 ;; Changes the viewport dimensions and preserves the in-flight aircraft state.
@@ -162,9 +148,9 @@
 (define ROTATION-VIEW
   (make-flight-view (make-aircraft INITIAL-POSITION 0 42 0 8 0 0 100) CESSNA-172 960 540 #true))
 (check-expect (flight-ended? (advance-flight PARKED-VIEW)) #false)
-(check-expect (flight-view-aircraft (control-flight PARKED-VIEW "right")) INITIAL-GROUND-AIRCRAFT)
+(check-expect (flight-view-aircraft (control-flight PARKED-VIEW "right")) INITIAL-CONDITION)
 (check-expect (flight-view-grounded? (advance-flight ROTATION-VIEW)) #false)
-(check-expect (flight-ended? (make-flight-view INITIAL-GROUND-AIRCRAFT CESSNA-172 960 540 #false))
+(check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false))
               #true)
 
 (: advance-flight-scene (FlightScene -> FlightScene))
