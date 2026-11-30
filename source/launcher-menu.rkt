@@ -1,4 +1,8 @@
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname launcher-menu) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
+; Filename: launcher-menu.rkt
+; Date: 30.11.2026
+; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Purpose: Draws the aircraft selection menu and animates its background.
 
 (require sludges)
 (require 2htdp/image)

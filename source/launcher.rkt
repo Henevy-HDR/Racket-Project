@@ -1,8 +1,12 @@
 ;; The first three lines of this file record DrRacket's language level.
 ;; Run this file in DrRacket to choose an aircraft and start a flight.
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname launcher) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
+; Filename: launcher.rkt
+; Date: 30.11.2026
+; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Purpose: Opens the fullscreen menu and starts the selected flight.
 ; Homemade with passion by: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-;; TODO ADD MAP COORDINATES FOR EDO. 
+;; TODO ADD MAP COORDINATES FOR EDO -- DONE
 
 (require sludges)
 (require 2htdp/universe)
