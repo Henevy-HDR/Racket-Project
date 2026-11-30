@@ -48,6 +48,15 @@
    (render-vspeed (mps-to-feet-per-minute (aircraft-vspeed plane)))
    (render-horizon (aircraft-pitch plane) (aircraft-roll plane))))
 
+(: render-cockpit-to-fit (Aircraft Integer Integer -> Image))
+;; Keeps the instrument panel in proportion and fills the rest of the viewport.
+(define (render-cockpit-to-fit plane width height)
+  (local [(define cockpit (render-cockpit plane))
+          (define size (min (/ width (image-width cockpit))
+                            (/ height (image-height cockpit))))]
+    (place-image (scale size cockpit) (/ width 2) (/ height 2)
+                 (rectangle width height "solid" (make-color 17 21 25)))))
+
 ;; Executable input/output examples for each top-level function.
 (check-within (metres-to-feet 0) 0 0.000001)
 (check-within (metres-to-feet 0.3048) 1 0.000001)
@@ -69,8 +78,11 @@
               EXPECTED-COCKPIT-EXAMPLE)
 (check-expect (image-width (render-cockpit AIRCRAFT-LEVEL)) 960)
 (check-expect (image-height (render-cockpit AIRCRAFT-CLIMBING)) 540)
+(check-expect (image-width (render-cockpit-to-fit AIRCRAFT-LEVEL 1920 1080)) 1920)
+(check-expect (image-height (render-cockpit-to-fit AIRCRAFT-LEVEL 1440 900)) 900)
 
 ;; These functions are non-recursive; no termination arguments are needed.
 
-(provide render-cockpit metres-to-feet mps-to-knots mps-to-feet-per-minute)
+(provide render-cockpit render-cockpit-to-fit
+         metres-to-feet mps-to-knots mps-to-feet-per-minute)
 

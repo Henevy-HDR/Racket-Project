@@ -30,9 +30,9 @@
 ;; in metres. Degree is a Number in [0, 360); Throttle is an Integer in [0, 100].
 ;; Altitude is metres, speeds are metres/second, and pitch and roll are degrees.
 ;; An Airframe (the type of plane) is declared in model.rkt.
-;; The aircraft itself is the big-bang world; no additional struct is needed.
-;; The Airframe never changes during a flight, so it is not part of the world:
-;; start-flight receives it once and passes it to the physics on every tick.
+;; A flight view stores the aircraft, its fixed airframe, and its viewport dimensions.
+(define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
+                           [width Integer] [height Integer]))
 
 ;; INITIAL CONDITIONS
 ;; Position heading must agree with the aircraft heading.
@@ -105,22 +105,54 @@
  #true)
 
 ;; START SIMULATOR
+(: initial-flight-view (Airframe Integer Integer -> FlightView))
+(define (initial-flight-view plane-type width height)
+  (make-flight-view (initial-aircraft plane-type) plane-type width height))
+
+(: resize-flight (FlightView Integer Integer -> FlightView))
+(define (resize-flight flight width height)
+  (make-flight-view (flight-view-aircraft flight) (flight-view-airframe flight)
+                    width height))
+
+(: advance-flight (FlightView -> FlightView))
+(define (advance-flight flight)
+  (make-flight-view (update-world (flight-view-airframe flight) (flight-view-aircraft flight))
+                    (flight-view-airframe flight)
+                    (flight-view-width flight) (flight-view-height flight)))
+
+(: control-flight (FlightView KeyEvent -> FlightView))
+(define (control-flight flight key)
+  (make-flight-view (handle-key (flight-view-aircraft flight) key)
+                    (flight-view-airframe flight)
+                    (flight-view-width flight) (flight-view-height flight)))
+
+(: draw-flight (FlightView -> Image))
+(define (draw-flight flight)
+  (render-cockpit-to-fit (flight-view-aircraft flight)
+                         (flight-view-width flight) (flight-view-height flight)))
+
+(: flight-ended? (FlightView -> Boolean))
+(define (flight-ended? flight)
+  (ground-reached? (flight-view-aircraft flight)))
+
 (: start-flight (Airframe -> Aircraft))
-;; Opens the cockpit for the given plane type, starting at its
-;; initial-aircraft, and returns the aircraft when the flight ends.
-;; Called by launcher.rkt after the player picks a plane; run launcher.rkt
-;; (not this file) to play.
-;; Arrows control pitch/roll, W/S control throttle, and Space levels attitude.
-;; Close the window to finish; reaching ground level also stops physics updates (at the moment makes the program crash, definitely a TODO)
-;; The lambda captures plane-type so that on-tick, which only passes the
-;; world, still advances the physics of the chosen plane.
+;; Opens the fullscreen cockpit and returns the final aircraft on exit.
 (define (start-flight plane-type)
-  (big-bang (initial-aircraft plane-type)
-    (name (string-append "Flight simulator - " (airframe-name plane-type)))
-    (on-tick (lambda (plane) (update-world plane-type plane)) DT) ; tiki tiki phonk
-    (on-key handle-key)
-    (to-draw render-cockpit)
-    (stop-when ground-reached?)))
+  (flight-view-aircraft
+   (big-bang (initial-flight-view plane-type 960 540)
+     (name (string-append "Flight simulator - " (airframe-name plane-type)))
+     (display-mode 'fullscreen resize-flight)
+     (on-tick advance-flight DT)
+     (on-key (lambda (flight key)
+               (if (key=? key "escape")
+                   (stop-with flight)
+                   (control-flight flight key))))
+     (to-draw draw-flight)
+     (stop-when flight-ended?)
+     (close-on-stop #true))))
 
 (provide INITIAL-CONDITION DT)
 (provide initial-aircraft update-world ground-reached? start-flight)
+(provide FlightView flight-view? flight-view-aircraft
+         initial-flight-view resize-flight advance-flight control-flight
+         draw-flight flight-ended?)
