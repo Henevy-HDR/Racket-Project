@@ -134,7 +134,7 @@
 ;; Rocket research plane.
 (define X-2
   (make-airframe "Bell X-2" 11300 66700 24.2 0.025 0.12
-                 0.085 3.3 (/ (* 22 pi) 180) 300))
+                 0.085 3.3 (/ (* 22 pi) 180) 300))    
 
 
 ;; Use enum for specific literal values

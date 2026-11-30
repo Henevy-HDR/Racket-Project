@@ -61,7 +61,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 ;; MIN-TURN-SPEED : Number
 ;; Horizontal speed in m/s below which heading is held fixed.
 
-
 ; 2. AIRCRAFT DATA
 
 ;; A Throttle is an Integer in [0, 100] (defined in model.rkt).
@@ -593,7 +592,10 @@ This module performs ONLY physics calculations -- it should stay this way btw.
      (aircraft-pitch aircraft)
      (aircraft-roll aircraft)
      next-vspeed
-     (aircraft-throttle aircraft))))
+     (aircraft-throttle aircraft)
+    )
+  )
+)
 
 (check-within (aircraft-airspeed
                (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
