@@ -27,13 +27,15 @@
 
 ; 2. SIMULATION FUNCTION
 
-(: simulate (Aircraft Integer Number -> Aircraft))
-;; Advances an aircraft by a given number of ticks.
+(: simulate (Airframe Aircraft Integer Number -> Aircraft))
+;; Advances an aircraft of the given plane type by a number of ticks.
 ;; Assumes ticks is a non-negative integer.
-(define (simulate plane ticks dt)
+;; Termination: ticks decreases by one on each call and stops at 0.
+(define (simulate plane-type plane ticks dt)
   (if (= ticks 0)
       plane
-      (simulate (step-aircraft plane dt)
+      (simulate plane-type
+                (step-aircraft plane-type plane dt)
                 (sub1 ticks)
                 dt)))
 
@@ -41,35 +43,36 @@
 ; 3. TEST SCENARIOS
 
 ; a. Engine power
-(define FULL (simulate START 30 DT))
-(define HALF (simulate (test-plane 0 0 50) 30 DT))
-(define IDLE (simulate (test-plane 0 0 0) 30 DT))
+(define FULL (simulate BOEING-737 START 30 DT))
+(define HALF (simulate BOEING-737 (test-plane 0 0 50) 30 DT))
+(define IDLE (simulate BOEING-737 (test-plane 0 0 0) 30 DT))
 
 ; b. Pitch and vertical motion
-(define CLIMB (simulate (test-plane 5 0 100) 30 DT))
-(define DIVE (simulate (test-plane -5 0 100) 30 DT))
+(define CLIMB (simulate BOEING-737 (test-plane 5 0 100) 30 DT))
+(define DIVE (simulate BOEING-737 (test-plane -5 0 100) 30 DT))
 
 ; c. Banking
-(define RIGHT (simulate (test-plane 0 15 50) 30 DT))
-(define LEFT (simulate (test-plane 0 -15 50) 30 DT))
+(define RIGHT (simulate BOEING-737 (test-plane 0 15 50) 30 DT))
+(define LEFT (simulate BOEING-737 (test-plane 0 -15 50) 30 DT))
 
 ; d. Stall
 (define SHALLOW
-  (step-aircraft (test-plane 5 0 100) DT))
+  (step-aircraft BOEING-737 (test-plane 5 0 100) DT))
 
 (define STALLED
-  (step-aircraft (test-plane 30 0 100) DT))
+  (step-aircraft BOEING-737 (test-plane 30 0 100) DT))
 
 ; e. Free fall
 (define STOPPED
   (make-aircraft (make-Position 0 0 0)
                  1000 0 0 0 45 0 0))
 
-(define FALLING (step-aircraft STOPPED DT))
+(define FALLING (step-aircraft BOEING-737 STOPPED DT))
 
 ; f. Heading wraparound
 (define WRAP
   (simulate
+   BOEING-737
    (make-aircraft (make-Position 0 0 359)
                   1000 140 359 0 45 0 50)
    30 DT))
@@ -77,6 +80,7 @@
 ; g. Eastward flight
 (define EAST
   (simulate
+   BOEING-737
    (make-aircraft (make-Position 0 0 90)
                   1000 140 90 0 0 0 100)
    30 DT))
@@ -86,15 +90,15 @@
 
 ; a. Simulation consistency
 
-(check-within (simulate START 0 DT)
+(check-within (simulate BOEING-737 START 0 DT)
               START 0.000001)
 
-(check-within (simulate START 1 DT)
-              (step-aircraft START DT)
+(check-within (simulate BOEING-737 START 1 DT)
+              (step-aircraft BOEING-737 START DT)
               0.000001)
 
-(check-within (simulate START 30 DT)
-              (simulate (simulate START 10 DT) 20 DT)
+(check-within (simulate BOEING-737 START 30 DT)
+              (simulate BOEING-737 (simulate BOEING-737 START 10 DT) 20 DT)
               0.000001)
 
 
@@ -206,8 +210,8 @@
 
 ; i. Numerical timestep convergence
 
-(define COARSE (simulate START 30 (/ 1 30)))
-(define FINE (simulate START 60 (/ 1 60)))
+(define COARSE (simulate BOEING-737 START 30 (/ 1 30)))
+(define FINE (simulate BOEING-737 START 60 (/ 1 60)))
 
 (check-within
  (aircraft-airspeed COARSE)
@@ -243,6 +247,57 @@
  (andmap valid-motion?
          (list FULL HALF IDLE CLIMB DIVE
                RIGHT LEFT STALLED FALLING WRAP))
+ #true)
+
+
+; k. Plane types
+
+(define PLANE-TYPES
+  (list B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172 QUICKSILVER-MX PIPER-CUB SR-71 X-2))
+
+(: cruise-start (Airframe -> Aircraft))
+;; Creates a level aircraft at 1000 m flying at the plane type's
+;; cruise speed with half throttle.
+(define (cruise-start plane-type)
+  (make-aircraft (make-Position 0 0 0)
+                 1000 (airframe-cruise-speed plane-type) 0
+                 0 0 0 50))
+
+(check-expect (aircraft-airspeed (cruise-start CESSNA-172))
+              (airframe-cruise-speed CESSNA-172))
+
+(: holds-level? (Airframe -> Boolean))
+;; Checks that a plane type started at its cruise speed stays roughly
+;; level (within 20 m and 2 m/s vertical speed) for 10 seconds.
+(define (holds-level? plane-type)
+  (local
+    [(define after (simulate plane-type (cruise-start plane-type) 300 DT))]
+    (and (< (abs (- (aircraft-altitude after) 1000)) 20)
+         (< (abs (aircraft-vspeed after)) 2))))
+
+;; Every plane type flies (does not fall) at its own cruise speed.
+(check-expect (andmap holds-level? PLANE-TYPES) #true)
+
+;; Every plane type keeps the physical invariants.
+(check-expect
+ (andmap valid-motion?
+         (map (lambda (plane-type)
+                (simulate plane-type (cruise-start plane-type) 30 DT))
+              PLANE-TYPES))
+ #true)
+
+;; The Cessna at airliner speed (140 m/s) has far too much lift and climbs.
+(check-expect
+ (> (aircraft-vspeed (simulate CESSNA-172 START 30 DT)) 5)
+ #true)
+
+;; The SR-71 (most thrust for its weight) gains more speed than the
+;; Boeing 737 at full throttle.
+(check-expect
+ (> (- (aircraft-airspeed (simulate SR-71 (test-plane 0 0 100) 30 DT))
+       (aircraft-airspeed (test-plane 0 0 100)))
+    (- (aircraft-airspeed FULL)
+       (aircraft-airspeed START)))
  #true)
 
 

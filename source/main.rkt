@@ -29,21 +29,38 @@
 ;; A Position is (make-Position Number Number Degree), with X east and Y north
 ;; in metres. Degree is a Number in [0, 360); Throttle is an Integer in [0, 100].
 ;; Altitude is metres, speeds are metres/second, and pitch and roll are degrees.
+;; An Airframe (the type of plane) is declared in model.rkt.
 ;; The aircraft itself is the big-bang world; no additional struct is needed.
+;; The Airframe never changes during a flight, so it is not part of the world:
+;; start-flight receives it once and passes it to the physics on every tick.
 
 ;; INITIAL CONDITIONS
-;; Edit this aircraft to choose the starting flight conditions.
 ;; Position heading must agree with the aircraft heading.
 (define INITIAL-POSITION (make-Position 0 0 0))
-(define INITIAL-CONDITION
+(define INITIAL-ALTITUDE 1000)   ; metres
+(define INITIAL-THROTTLE 50)     ; percent
+
+(: initial-aircraft (Airframe -> Aircraft))
+;; Creates the starting aircraft for a plane type: level, heading north,
+;; at INITIAL-ALTITUDE and flying at the plane type's cruise speed.
+(define (initial-aircraft plane-type)
   (make-aircraft INITIAL-POSITION
-                 1000    ;altitude in metres
-                 140     ;airspeed in metres/second
+                 INITIAL-ALTITUDE
+                 (airframe-cruise-speed plane-type)
                  0       ;heading: north
                  0       ;pitch: level attitude
                  0       ;roll: wings level
                  0       ;vertical speed in metres/second
-                 50))    ;throttle percent
+                 INITIAL-THROTTLE))
+
+(check-expect (initial-aircraft BOEING-737)
+              (make-aircraft INITIAL-POSITION 1000 140 0 0 0 0 50))
+(check-expect (aircraft-airspeed (initial-aircraft CESSNA-172))
+              (airframe-cruise-speed CESSNA-172))
+
+;; INITIAL-CONDITION : Aircraft
+;; Default starting aircraft (the airliner), kept for tests and other modules.
+(define INITIAL-CONDITION (initial-aircraft BOEING-737))
 
 ;; DT : Number
 ;; Advances 1/30 second of simulated flight per tick, requesting 30 ticks/second.
@@ -53,10 +70,11 @@
 ;; manages the current world by replacing it with each handler's result.
 ;; These functions are non-recursive, so no termination arguments are needed.
 
-(: update-world (Aircraft -> Aircraft))
-;; Advances the aircraft by one fixed physics timestep, preserving control settings.
-(define (update-world plane)
-  (step-aircraft plane DT))
+(: update-world (Airframe Aircraft -> Aircraft))
+;; Advances an aircraft of the given plane type by one fixed physics
+;; timestep, preserving control settings.
+(define (update-world plane-type plane)
+  (step-aircraft plane-type plane DT))
 
 (define INITIAL_POSITION (make-degree-coordinate 0 0))
 (: ground-reached? (Aircraft -> Boolean))
@@ -65,15 +83,16 @@
 (define (ground-reached? plane)
   (<= (aircraft-altitude plane) 0))
 
+
 ;; EXECUTABLE INPUT/OUTPUT EXAMPLES
 (define FREEFALL-EXAMPLE
   (make-aircraft INITIAL-POSITION 1000 0 0 0 0 0 0))
 (define GROUND-EXAMPLE
   (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
-
+  
 ;; From rest with no thrust or lift, one tick applies gravitational acceleration.
 (check-within
- (update-world FREEFALL-EXAMPLE)
+ (update-world BOEING-737 FREEFALL-EXAMPLE)
  (make-aircraft INITIAL-POSITION
                 (- 1000 (* 9.80665 DT DT))
                 (* 9.80665 DT)
@@ -86,15 +105,22 @@
  #true)
 
 ;; START SIMULATOR
-;; Run this file in DrRacket to open the cockpit at INITIAL-CONDITION.
+(: start-flight (Airframe -> Aircraft))
+;; Opens the cockpit for the given plane type, starting at its
+;; initial-aircraft, and returns the aircraft when the flight ends.
+;; Called by launcher.rkt after the player picks a plane; run launcher.rkt
+;; (not this file) to play.
 ;; Arrows control pitch/roll, W/S control throttle, and Space levels attitude.
 ;; Close the window to finish; reaching ground level also stops physics updates (at the moment makes the program crash, definitely a TODO)
-(big-bang INITIAL-CONDITION
-  (name "Flight simulator")
-  (on-tick update-world DT) ; tiki tiki phonk
-  (on-key handle-key)
-  (to-draw render-cockpit)
-  (stop-when ground-reached?))
+;; The lambda captures plane-type so that on-tick, which only passes the
+;; world, still advances the physics of the chosen plane.
+(define (start-flight plane-type)
+  (big-bang (initial-aircraft plane-type)
+    (name (string-append "Flight simulator - " (airframe-name plane-type)))
+    (on-tick (lambda (plane) (update-world plane-type plane)) DT) ; tiki tiki phonk
+    (on-key handle-key)
+    (to-draw render-cockpit)
+    (stop-when ground-reached?)))
 
-(provide INITIAL-CONDITION)
-(provide big-bang INITIAL-CONDITION name on-tick update-world DT on-key handle-key to-draw render-cockpit stop-when ground-reached?)
+(provide INITIAL-CONDITION DT)
+(provide initial-aircraft update-world ground-reached? start-flight)

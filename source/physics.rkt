@@ -18,9 +18,15 @@ FLIGHT SIMULATOR: PHYSICS ENGINE
 
 This module updates the aircraft's physical state using the eight fields
 specified in the proposal: position (X/Y), altitude, airspeed, heading,
-pitch, roll, vertical speed, and throttle. The caller supplies an Aircraft
-and elapsed time (dt); step-aircraft returns a new Aircraft after applying
-a simplified airborne, still-air flight model.
+pitch, roll, vertical speed, and throttle. The caller supplies an Airframe
+(the type of plane), an Aircraft and elapsed time (dt); step-aircraft
+returns a new Aircraft after applying a simplified airborne, still-air
+flight model.
+
+Constants of the environment (gravity, air density) are defined here.
+Numbers that depend on the type of plane (mass, thrust, wing area, drag
+and lift coefficients, stall angle) come from the Airframe argument, so the
+same functions simulate any plane defined in model.rkt.
 
 Helper functions calculate thrust from throttle, drag and lift from
 airspeed, and lift coefficient from angle of attack, including approximate
@@ -28,7 +34,7 @@ stall behavior. These forces determine horizontal and vertical acceleration;
 velocity, altitude, heading, and X/Y position are then updated over dt.
 
 Pitch, roll, and throttle remain as supplied by the caller. Distances are
-measured in metres, speeds in m/s, throttle ranges from 0 to 1, and aircraft
+measured in metres, speeds in m/s, throttle ranges from 0 to 100, and aircraft
 angles are expressed in degrees (converted to radians for trigonometry).
 
 This module performs ONLY physics calculations -- it should stay this way btw.
@@ -37,47 +43,15 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 
 ; 1. PHYSICAL CONSTANTS
-; Based on beginner-friendly B2 spirit
+; Properties of the environment, shared by every type of plane.
 
 (define GRAVITY 9.80665)
 ;; GRAVITY : Number
 ;; Gravitational acceleration in m/s2.
 
-(define AIRCRAFT-MASS 125634)
-;; AIRCRAFT-MASS : Number
-;; Aircraft mass in kilograms.
-
-(define MAX-THRUST (* 307.8 1000))
-;; MAX-THRUST : Number
-;; Maximum engine thrust in newtons.
-
-(define DRAG-COEFFICIENT 0.0110)
-;; DRAG-COEFFICIENT : Number
-;; Simplified zero-lift drag coefficient.
-
 (define AIR-DENSITY 1.225)
 ;; AIR-DENSITY : Number
 ;; Constant sea-level air density in kg/m3.
-
-(define REFERENCE-AREA 477.52)
-;; REFERENCE-AREA : Number
-;; Aircraft wing reference area in m2.
-
-(define INDUCED-DRAG-FACTOR 0.045)
-;; INDUCED-DRAG-FACTOR : Number
-;; Approximate induced drag factor in CD = CD0 + k * CL2.
-
-(define ZERO-AOA-LIFT 0.2)
-;; ZERO-AOA-LIFT : Number
-;; Approximate lift coefficient at zero angle of attack.
-
-(define LIFT-SLOPE 5.0)
-;; LIFT-SLOPE : Number
-;; Approximate change in lift coefficient per radian.
-
-(define CRITICAL-AOA (/ (* 15 pi) 180))
-;; CRITICAL-AOA : Number
-;; Approximate stall angle in radians.
 
 (define STALL-FADE-WIDTH (/ (* 15 pi) 180))
 ;; STALL-FADE-WIDTH : Number
@@ -90,13 +64,14 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 ; 2. AIRCRAFT DATA
 
-; Defined by indexpower
-;; A Throttle is a Number in [0, 100].
+;; A Throttle is an Integer in [0, 100] (defined in model.rkt).
+;; An Airframe describes a type of plane (defined in model.rkt);
+;; examples: BOEING-737, CESSNA-172, SR-71.
 
 (define-type Airspeed (number-from 0))
 ;; An Airspeed is a non-negative Number in m/s.
 
-;; MEMO: 
+;; MEMO:
 ;; An Aircraft is a
 ;; (make-aircraft Position Number Airspeed Number Number Number Number Throttle).
 ;; position: local X (east) and Y (north), measured in metres.
@@ -106,7 +81,7 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 ;; pitch: nose angle above the horizon, in degrees.
 ;; roll: right-bank angle, in degrees.
 ;; vspeed: vertical velocity in m/s; positive means climbing.
-;; throttle: engine setting from 0 to 1.
+;; throttle: engine setting from 0 to 100.
 ;; Airspeed must be at least the absolute value of vspeed.
 
 (define INITIAL-AIRCRAFT
@@ -118,88 +93,113 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 ; 3. FORCE CALCULATIONS
 
 ; a. Thrust Calculations
-(: calculate-thrust (Throttle -> Number))
-;; Computes engine thrust from throttle position (0 to 1).
+(: calculate-thrust (Airframe Throttle -> Number))
+;; Computes the engine thrust of a plane type from throttle percent.
 
-(define-header (calculate-thrust 0.5) (/ MAX-THRUST 2))
-(define-template (calculate-thrust throttle)
-  (...throttle...MAX-THRUST...))
+(define-header (calculate-thrust BOEING-737 50)
+  (/ (airframe-max-thrust BOEING-737) 2))
+(define-template (calculate-thrust plane-type throttle)
+  (...throttle...airframe-max-thrust...))
 
-(define (calculate-thrust throttle)
-  (* MAX-THRUST (/ throttle 100)))
+(define (calculate-thrust plane-type throttle)
+  (* (airframe-max-thrust plane-type) (/ throttle 100)))
 
-(check-within (calculate-thrust 0) 0 0.001)
-(check-within (calculate-thrust 50) (/ MAX-THRUST 2) 0.001)
-(check-within (calculate-thrust 100) MAX-THRUST 0.001)
+(check-within (calculate-thrust BOEING-737 0) 0 0.001)
+(check-within (calculate-thrust BOEING-737 50)
+              (/ (airframe-max-thrust BOEING-737) 2) 0.001)
+(check-within (calculate-thrust BOEING-737 100)
+              (airframe-max-thrust BOEING-737) 0.001)
+(check-within (calculate-thrust CESSNA-172 100)
+              (airframe-max-thrust CESSNA-172) 0.001)
+(check-expect (> (calculate-thrust BOEING-737 100)
+                 (calculate-thrust CESSNA-172 100))
+              #true)
 
 ; b. Drag Calculations
 
-(: calculate-drag (Airspeed -> Number))
-;; Computes zero-lift aerodynamic drag in newtons.
+(: calculate-drag (Airframe Airspeed -> Number))
+;; Computes zero-lift aerodynamic drag of a plane type in newtons.
 
-(define-header (calculate-drag 0) 0)
-(define-template (calculate-drag airspeed)
-  (...airspeed...AIR-DENSITY...DRAG-COEFFICIENT...REFERENCE-AREA...))
+(define-header (calculate-drag BOEING-737 0) 0)
+(define-template (calculate-drag plane-type airspeed)
+  (...airspeed...AIR-DENSITY...airframe-drag-coefficient...
+   ...airframe-wing-area...))
 
-(define (calculate-drag airspeed)
-  (* 0.5 AIR-DENSITY DRAG-COEFFICIENT
-     REFERENCE-AREA (sqr airspeed)))
+(define (calculate-drag plane-type airspeed)
+  (* 0.5 AIR-DENSITY (airframe-drag-coefficient plane-type)
+     (airframe-wing-area plane-type) (sqr airspeed)))
 
-(check-within (calculate-drag 0) 0 0.001)
-(check-within (calculate-drag 10)
-              (* 1/2 AIR-DENSITY DRAG-COEFFICIENT REFERENCE-AREA 100)
+(check-within (calculate-drag BOEING-737 0) 0 0.001)
+(check-within (calculate-drag BOEING-737 10)
+              (* 1/2 AIR-DENSITY (airframe-drag-coefficient BOEING-737)
+                 (airframe-wing-area BOEING-737) 100)
               0.001)
-(check-within (calculate-drag 20) (* 4 (calculate-drag 10)) 0.001)
+(check-within (calculate-drag BOEING-737 20)
+              (* 4 (calculate-drag BOEING-737 10)) 0.001)
+(check-expect (< (calculate-drag CESSNA-172 50)
+                 (calculate-drag BOEING-737 50))
+              #true)
 
-(: calculate-induced-drag (Airspeed Number -> Number))
-;; Computes induced drag from airspeed and lift coefficient.
+(: calculate-induced-drag (Airframe Airspeed Number -> Number))
+;; Computes induced drag of a plane type from airspeed and lift coefficient.
 
-(define-header (calculate-induced-drag 0 0.5) 0)
-(define-template (calculate-induced-drag airspeed lift-coefficient)
-  (...airspeed...lift-coefficient...INDUCED-DRAG-FACTOR...))
+(define-header (calculate-induced-drag BOEING-737 0 0.5) 0)
+(define-template (calculate-induced-drag plane-type airspeed lift-coefficient)
+  (...airspeed...lift-coefficient...airframe-induced-drag-factor...))
 
-(define (calculate-induced-drag airspeed lift-coefficient)
-  (* 0.5 AIR-DENSITY REFERENCE-AREA (sqr airspeed)
-     INDUCED-DRAG-FACTOR (sqr lift-coefficient)))
+(define (calculate-induced-drag plane-type airspeed lift-coefficient)
+  (* 0.5 AIR-DENSITY (airframe-wing-area plane-type) (sqr airspeed)
+     (airframe-induced-drag-factor plane-type) (sqr lift-coefficient)))
 
-(check-within (calculate-induced-drag 0 0.5) 0 0.001)
-(check-within (calculate-induced-drag 10 0) 0 0.001)
-(check-within (calculate-induced-drag 20 0.5)
-              (* 4 (calculate-induced-drag 10 0.5)) 0.001)
+(check-within (calculate-induced-drag BOEING-737 0 0.5) 0 0.001)
+(check-within (calculate-induced-drag BOEING-737 10 0) 0 0.001)
+(check-within (calculate-induced-drag BOEING-737 20 0.5)
+              (* 4 (calculate-induced-drag BOEING-737 10 0.5)) 0.001)
+(check-within (calculate-induced-drag SR-71 10 0.5)
+              (* 0.5 AIR-DENSITY 167 100 0.23 0.25) 0.001)
 
-(: calculate-total-drag (Airspeed Number -> Number))
-;; Adds zero-lift drag and induced drag in newtons.
+(: calculate-total-drag (Airframe Airspeed Number -> Number))
+;; Adds zero-lift drag and induced drag of a plane type in newtons.
 
-(define-header (calculate-total-drag 0 0.5) 0)
-(define-template (calculate-total-drag airspeed lift-coefficient)
+(define-header (calculate-total-drag BOEING-737 0 0.5) 0)
+(define-template (calculate-total-drag plane-type airspeed lift-coefficient)
   (...calculate-drag...calculate-induced-drag...))
 
-(define (calculate-total-drag airspeed lift-coefficient)
-  (+ (calculate-drag airspeed)
-     (calculate-induced-drag airspeed lift-coefficient)))
+(define (calculate-total-drag plane-type airspeed lift-coefficient)
+  (+ (calculate-drag plane-type airspeed)
+     (calculate-induced-drag plane-type airspeed lift-coefficient)))
 
-(check-within (calculate-total-drag 0 0.5) 0 0.001)
-(check-within (calculate-total-drag 10 0) (calculate-drag 10) 0.001)
+(check-within (calculate-total-drag BOEING-737 0 0.5) 0 0.001)
+(check-within (calculate-total-drag BOEING-737 10 0)
+              (calculate-drag BOEING-737 10) 0.001)
+(check-within (calculate-total-drag CESSNA-172 30 0.4)
+              (+ (calculate-drag CESSNA-172 30)
+                 (calculate-induced-drag CESSNA-172 30 0.4))
+              0.001)
 
 ; c. Lift Calculations
 
-(: calculate-lift (Airspeed Number -> Number))
-;; Computes signed aerodynamic lift in newtons.
+(: calculate-lift (Airframe Airspeed Number -> Number))
+;; Computes signed aerodynamic lift of a plane type in newtons.
 
-(define-header (calculate-lift 0 0.5) 0)
-(define-template (calculate-lift airspeed lift-coefficient)
-  (...airspeed...lift-coefficient...AIR-DENSITY...REFERENCE-AREA...))
+(define-header (calculate-lift BOEING-737 0 0.5) 0)
+(define-template (calculate-lift plane-type airspeed lift-coefficient)
+  (...airspeed...lift-coefficient...AIR-DENSITY...airframe-wing-area...))
 
-(define (calculate-lift airspeed lift-coefficient)
+(define (calculate-lift plane-type airspeed lift-coefficient)
   (* 0.5 AIR-DENSITY (sqr airspeed)
-     lift-coefficient REFERENCE-AREA))
+     lift-coefficient (airframe-wing-area plane-type)))
 
-(check-within (calculate-lift 0 0.5) 0 0.001)
-(check-within (calculate-lift 10 0.5)
-              (* 1/2 AIR-DENSITY REFERENCE-AREA 100 0.5) 0.001)
-(check-within (calculate-lift 20 0.5)
-              (* 4 (calculate-lift 10 0.5)) 0.001)
-(check-within (calculate-lift 10 0) 0 0.001)
+(check-within (calculate-lift BOEING-737 0 0.5) 0 0.001)
+(check-within (calculate-lift BOEING-737 10 0.5)
+              (* 1/2 AIR-DENSITY (airframe-wing-area BOEING-737) 100 0.5)
+              0.001)
+(check-within (calculate-lift BOEING-737 20 0.5)
+              (* 4 (calculate-lift BOEING-737 10 0.5)) 0.001)
+(check-within (calculate-lift BOEING-737 10 0) 0 0.001)
+(check-expect (< (calculate-lift CESSNA-172 10 0.5)
+                 (calculate-lift BOEING-737 10 0.5))
+              #true)
 
 ; d. Lift Coefficient Calculations
 
@@ -216,43 +216,58 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 (check-within (calculate-angle-of-attack 0.2 0.1) 0.1 0.001)
 
-(: stalled? (Number -> Boolean))
-;; Tests whether the absolute angle of attack reaches the stall angle.
+(: stalled? (Airframe Number -> Boolean))
+;; Tests whether the absolute angle of attack reaches the stall angle
+;; of a plane type.
 
-(define-header (stalled? 0) #false)
-(define-template (stalled? aoa)
-  (...aoa...CRITICAL-AOA...))
+(define-header (stalled? BOEING-737 0) #false)
+(define-template (stalled? plane-type aoa)
+  (...aoa...airframe-critical-aoa...))
 
-(define (stalled? aoa)
-  (>= (abs aoa) CRITICAL-AOA))
+(define (stalled? plane-type aoa)
+  (>= (abs aoa) (airframe-critical-aoa plane-type)))
 
-(check-expect (stalled? 0) #false)
-(check-expect (stalled? CRITICAL-AOA) #true)
-(check-expect (stalled? (- CRITICAL-AOA)) #true)
+(check-expect (stalled? BOEING-737 0) #false)
+(check-expect (stalled? BOEING-737 (airframe-critical-aoa BOEING-737)) #true)
+(check-expect (stalled? BOEING-737 (- (airframe-critical-aoa BOEING-737))) #true)
+;; 17 degrees stalls the Boeing 737 (15) but not the SR-71 (18).
+(check-expect (stalled? BOEING-737 (/ (* 17 pi) 180)) #true)
+(check-expect (stalled? SR-71 (/ (* 17 pi) 180)) #false)
 
-(: calculate-lift-coefficient (Number -> Number))
-;; Approximates lift coefficient from angle of attack in radians.
-;; Lift is linear before stall and fades after the stall threshold.
+(: calculate-lift-coefficient (Airframe Number -> Number))
+;; Approximates the lift coefficient of a plane type from angle of attack
+;; in radians. Lift is linear before stall and fades after the stall angle.
 ;; These coefficients are illustrative, not calibrated aircraft data.
 
-(define-header (calculate-lift-coefficient 0) ZERO-AOA-LIFT)
-(define-template (calculate-lift-coefficient aoa)
-  (...aoa...ZERO-AOA-LIFT...LIFT-SLOPE...
-   ...CRITICAL-AOA...STALL-FADE-WIDTH...))
+(define-header (calculate-lift-coefficient BOEING-737 0)
+  (airframe-zero-aoa-lift BOEING-737))
+(define-template (calculate-lift-coefficient plane-type aoa)
+  (...aoa...airframe-zero-aoa-lift...airframe-lift-slope...
+   ...airframe-critical-aoa...STALL-FADE-WIDTH...))
 
-(define (calculate-lift-coefficient aoa)
-  (if (stalled? aoa)
-      (* (+ ZERO-AOA-LIFT
-            (* LIFT-SLOPE (max (- CRITICAL-AOA)
-                                 (min CRITICAL-AOA aoa))))
-         (max 0 (- 1 (/ (- (abs aoa) CRITICAL-AOA)
-                        STALL-FADE-WIDTH))))
-      (+ ZERO-AOA-LIFT (* LIFT-SLOPE aoa))))
+(define (calculate-lift-coefficient plane-type aoa)
+  (local
+    [(define zero-lift (airframe-zero-aoa-lift plane-type))
+     (define slope (airframe-lift-slope plane-type))
+     (define critical (airframe-critical-aoa plane-type))]
+    (if (stalled? plane-type aoa)
+        (* (+ zero-lift
+              (* slope (max (- critical) (min critical aoa))))
+           (max 0 (- 1 (/ (- (abs aoa) critical)
+                          STALL-FADE-WIDTH))))
+        (+ zero-lift (* slope aoa)))))
 
-(check-within (calculate-lift-coefficient 0) ZERO-AOA-LIFT 0.001)
-(check-within (calculate-lift-coefficient 0.1)
-              (+ ZERO-AOA-LIFT (* LIFT-SLOPE 0.1)) 0.001)
-(check-within (calculate-lift-coefficient (* 2 CRITICAL-AOA)) 0 0.001)
+(check-within (calculate-lift-coefficient BOEING-737 0)
+              (airframe-zero-aoa-lift BOEING-737) 0.001)
+(check-within (calculate-lift-coefficient BOEING-737 0.1)
+              (+ (airframe-zero-aoa-lift BOEING-737)
+                 (* (airframe-lift-slope BOEING-737) 0.1))
+              0.001)
+(check-within (calculate-lift-coefficient
+               BOEING-737 (+ (airframe-critical-aoa BOEING-737) STALL-FADE-WIDTH))
+              0 0.001)
+(check-within (calculate-lift-coefficient CESSNA-172 0)
+              (airframe-zero-aoa-lift CESSNA-172) 0.001)
 
 
 ; 4. MOTION CALCULATIONS
@@ -332,84 +347,105 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (check-within (calculate-flight-path-angle 10 10) (/ pi 2) 0.001)
 (check-within (calculate-flight-path-angle 10 -10) (- (/ pi 2)) 0.001)
 
-(: calculate-acceleration (Number Number -> Number))
-;; Computes acceleration from a forward and opposing force.
-;; Returns acceleration in m/s2.
+(: calculate-acceleration (Airframe Number Number -> Number))
+;; Computes the acceleration of a plane type from a forward and an
+;; opposing force. Returns acceleration in m/s2.
 
-(define-header (calculate-acceleration 200000 100000)
-  (/ 100000 AIRCRAFT-MASS))
-(define-template (calculate-acceleration forward opposing)
-  (...forward...opposing...AIRCRAFT-MASS...))
+(define-header (calculate-acceleration BOEING-737 200000 100000)
+  (/ 100000 (airframe-mass BOEING-737)))
+(define-template (calculate-acceleration plane-type forward opposing)
+  (...forward...opposing...airframe-mass...))
 
-(define (calculate-acceleration forward opposing)
-  (/ (- forward opposing) AIRCRAFT-MASS))
+(define (calculate-acceleration plane-type forward opposing)
+  (/ (- forward opposing) (airframe-mass plane-type)))
 
-(check-within (calculate-acceleration 100000 0)
-              (/ 100000 AIRCRAFT-MASS) 0.001)
-(check-within (calculate-acceleration 100000 100000) 0 0.001)
-(check-within (calculate-acceleration 50000 100000)
-              (/ -50000 AIRCRAFT-MASS) 0.001)
+(check-within (calculate-acceleration BOEING-737 100000 0)
+              (/ 100000 (airframe-mass BOEING-737)) 0.001)
+(check-within (calculate-acceleration BOEING-737 100000 100000) 0 0.001)
+(check-within (calculate-acceleration BOEING-737 50000 100000)
+              (/ -50000 (airframe-mass BOEING-737)) 0.001)
+;; The same force accelerates a lighter plane more.
+(check-within (calculate-acceleration CESSNA-172 1111 0) 1 0.001)
 
 (: calculate-horizontal-acceleration
-   (Number Number Number Number Number Number -> Number))
+   (Airframe Number Number Number Number Number Number -> Number))
 ;; Computes acceleration along the horizontal direction of travel.
-;; Inputs: thrust, drag, lift (N), pitch, roll and flight-path (rad).
+;; Inputs: plane type, thrust, drag, lift (N), pitch, roll and
+;; flight-path (rad).
 
-(define-header (calculate-horizontal-acceleration 100000 50000 0 0 0 0)
-  (/ 50000 AIRCRAFT-MASS))
-(define-template (calculate-horizontal-acceleration thrust drag lift pitch roll flight-path)
-  (...thrust...drag...lift...pitch...roll...flight-path...))
+(define-header (calculate-horizontal-acceleration BOEING-737 100000 50000 0 0 0 0)
+  (/ 50000 (airframe-mass BOEING-737)))
+(define-template (calculate-horizontal-acceleration
+                  plane-type thrust drag lift pitch roll flight-path)
+  (...plane-type...thrust...drag...lift...pitch...roll...flight-path...))
 
-(define (calculate-horizontal-acceleration thrust drag lift pitch roll flight-path)
+(define (calculate-horizontal-acceleration
+         plane-type thrust drag lift pitch roll flight-path)
   (calculate-acceleration
+   plane-type
    (* thrust (cos pitch))
    (+ (* drag (cos flight-path))
       (* lift (cos roll) (sin flight-path)))))
 
-(check-within (calculate-horizontal-acceleration 100000 50000 0 0 0 0)
-              (/ 50000 AIRCRAFT-MASS) 0.001)
-(check-within (calculate-horizontal-acceleration 0 0 0 0 0 0) 0 0.001)
+(check-within (calculate-horizontal-acceleration BOEING-737 100000 50000 0 0 0 0)
+              (/ 50000 (airframe-mass BOEING-737)) 0.001)
+(check-within (calculate-horizontal-acceleration BOEING-737 0 0 0 0 0 0) 0 0.001)
+(check-within (calculate-horizontal-acceleration CESSNA-172 2222 1111 0 0 0 0)
+              1 0.001)
 
 (: calculate-vertical-acceleration
-   (Number Number Number Number Number Number -> Number))
+   (Airframe Number Number Number Number Number Number -> Number))
 ;; Computes vertical acceleration from thrust, drag, lift and weight.
-;; Inputs: thrust, drag, lift (N), pitch, roll and flight-path (rad).
+;; Inputs: plane type, thrust, drag, lift (N), pitch, roll and
+;; flight-path (rad).
 
-(define-header (calculate-vertical-acceleration 0 0 0 0 0 0)
+(define-header (calculate-vertical-acceleration BOEING-737 0 0 0 0 0 0)
   (- GRAVITY))
-(define-template (calculate-vertical-acceleration thrust drag lift pitch roll flight-path)
-  (...thrust...drag...lift...pitch...roll...flight-path...GRAVITY...))
+(define-template (calculate-vertical-acceleration
+                  plane-type thrust drag lift pitch roll flight-path)
+  (...plane-type...thrust...drag...lift...pitch...roll...flight-path...
+   ...GRAVITY...))
 
-(define (calculate-vertical-acceleration thrust drag lift pitch roll flight-path)
+(define (calculate-vertical-acceleration
+         plane-type thrust drag lift pitch roll flight-path)
   (- (calculate-acceleration
+      plane-type
       (+ (* thrust (sin pitch))
          (* lift (cos roll) (cos flight-path)))
       (* drag (sin flight-path)))
      GRAVITY))
 
-(check-within (calculate-vertical-acceleration 0 0 0 0 0 0)
+(check-within (calculate-vertical-acceleration BOEING-737 0 0 0 0 0 0)
               (- GRAVITY) 0.001)
-(check-within (calculate-vertical-acceleration 0 0
-               (* AIRCRAFT-MASS GRAVITY) 0 0 0)
+(check-within (calculate-vertical-acceleration
+               BOEING-737 0 0 (* (airframe-mass BOEING-737) GRAVITY) 0 0 0)
+              0 0.001)
+;; Lift equal to weight holds level flight for any plane type.
+(check-within (calculate-vertical-acceleration
+               SR-71 0 0 (* (airframe-mass SR-71) GRAVITY) 0 0 0)
               0 0.001)
 
-(: calculate-turn-rate (Number Number Number -> Number))
-;; Computes heading change in radians/s from horizontal speed,
-;; lift and roll (radians). Turns are suspended near zero speed.
+(: calculate-turn-rate (Airframe Number Number Number -> Number))
+;; Computes heading change in radians/s of a plane type from horizontal
+;; speed, lift and roll (radians). Turns are suspended near zero speed.
 
-(define-header (calculate-turn-rate 100 0 0) 0)
-(define-template (calculate-turn-rate horizontal-speed lift roll)
-  (...horizontal-speed...lift...roll...MIN-TURN-SPEED...))
+(define-header (calculate-turn-rate BOEING-737 100 0 0) 0)
+(define-template (calculate-turn-rate plane-type horizontal-speed lift roll)
+  (...horizontal-speed...lift...roll...MIN-TURN-SPEED...airframe-mass...))
 
-(define (calculate-turn-rate horizontal-speed lift roll)
+(define (calculate-turn-rate plane-type horizontal-speed lift roll)
   (if (< horizontal-speed MIN-TURN-SPEED)
       0
       (/ (* lift (sin roll))
-         (* AIRCRAFT-MASS horizontal-speed))))
+         (* (airframe-mass plane-type) horizontal-speed))))
 
-(check-within (calculate-turn-rate 100 100000 0) 0 0.001)
-(check-expect (> (calculate-turn-rate 100 100000 0.2) 0) #true)
-(check-within (calculate-turn-rate 0 100000 0.2) 0 0.001)
+(check-within (calculate-turn-rate BOEING-737 100 100000 0) 0 0.001)
+(check-expect (> (calculate-turn-rate BOEING-737 100 100000 0.2) 0) #true)
+(check-within (calculate-turn-rate BOEING-737 0 100000 0.2) 0 0.001)
+;; The same lift turns a lighter plane faster.
+(check-expect (> (calculate-turn-rate CESSNA-172 100 100000 0.2)
+                 (calculate-turn-rate BOEING-737 100 100000 0.2))
+              #true)
 
 ; c. State Update Calculations
 
@@ -502,23 +538,24 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 ; 5. AIRCRAFT PHYSICS STEP
 
-(: step-aircraft (Aircraft Number -> Aircraft))
-;; Computes the aircraft's next state from its current state
-;; and elapsed time in seconds. Returns a new Aircraft.
+(: step-aircraft (Airframe Aircraft Number -> Aircraft))
+;; Computes the aircraft's next state from the type of plane, its current
+;; state and elapsed time in seconds. Returns a new Aircraft.
 ;; Pitch, roll and throttle are controlled by the caller.
 ;; Uses semi-implicit Euler integration of velocity and position.
 
-(define-header (step-aircraft INITIAL-AIRCRAFT 0)
+(define-header (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0)
   INITIAL-AIRCRAFT)
-(define-template (step-aircraft aircraft dt)
-  (...aircraft-position...aircraft-altitude...aircraft-airspeed...
+(define-template (step-aircraft plane-type aircraft dt)
+  (...plane-type...
+   ...aircraft-position...aircraft-altitude...aircraft-airspeed...
    ...aircraft-heading...aircraft-pitch...aircraft-roll...
    ...aircraft-vspeed...aircraft-throttle...
    ...calculate-thrust...calculate-total-drag...calculate-lift...
    ...calculate-horizontal-acceleration...calculate-vertical-acceleration...
    ...update-airspeed...update-vertical-speed...update-position...))
 
-(define (step-aircraft aircraft dt)
+(define (step-aircraft plane-type aircraft dt)
   (local
     [(define speed (aircraft-airspeed aircraft))
      (define vspeed (aircraft-vspeed aircraft))
@@ -527,16 +564,16 @@ This module performs ONLY physics calculations -- it should stay this way btw.
      (define pitch (degrees-to-radians (aircraft-pitch aircraft)))
      (define roll (degrees-to-radians (aircraft-roll aircraft)))
      (define aoa (calculate-angle-of-attack pitch flight-path))
-     (define lift-coefficient (calculate-lift-coefficient aoa))
-     (define lift (calculate-lift speed lift-coefficient))
-     (define thrust (calculate-thrust (aircraft-throttle aircraft)))
-     (define drag (calculate-total-drag speed lift-coefficient))
+     (define lift-coefficient (calculate-lift-coefficient plane-type aoa))
+     (define lift (calculate-lift plane-type speed lift-coefficient))
+     (define thrust (calculate-thrust plane-type (aircraft-throttle aircraft)))
+     (define drag (calculate-total-drag plane-type speed lift-coefficient))
      (define horizontal-acceleration
        (calculate-horizontal-acceleration
-        thrust drag lift pitch roll flight-path))
+        plane-type thrust drag lift pitch roll flight-path))
      (define vertical-acceleration
        (calculate-vertical-acceleration
-        thrust drag lift pitch roll flight-path))
+        plane-type thrust drag lift pitch roll flight-path))
      (define next-horizontal-speed
        (update-airspeed horizontal-speed horizontal-acceleration dt))
      (define next-vspeed
@@ -545,7 +582,8 @@ This module performs ONLY physics calculations -- it should stay this way btw.
        (sqrt (+ (sqr next-horizontal-speed) (sqr next-vspeed))))
      (define next-heading
        (update-heading (aircraft-heading aircraft)
-                       (calculate-turn-rate horizontal-speed lift roll) dt))]
+                       (calculate-turn-rate plane-type horizontal-speed lift roll)
+                       dt))]
     (make-aircraft
      (update-position (aircraft-position aircraft)
                       next-horizontal-speed next-heading dt)
@@ -558,36 +596,40 @@ This module performs ONLY physics calculations -- it should stay this way btw.
      (aircraft-throttle aircraft))))
 
 (check-within (aircraft-airspeed
-               (step-aircraft INITIAL-AIRCRAFT 0))
+               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
               (aircraft-airspeed INITIAL-AIRCRAFT) 0.001)
 (check-within (aircraft-altitude
-               (step-aircraft INITIAL-AIRCRAFT 0))
+               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
               (aircraft-altitude INITIAL-AIRCRAFT) 0.001)
 (check-within (aircraft-heading
-               (step-aircraft INITIAL-AIRCRAFT 0))
+               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
               (aircraft-heading INITIAL-AIRCRAFT) 0.001)
-(check-expect (aircraft-pitch (step-aircraft INITIAL-AIRCRAFT 0.1))
+(check-expect (aircraft-pitch (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
               (aircraft-pitch INITIAL-AIRCRAFT))
-(check-expect (aircraft-roll (step-aircraft INITIAL-AIRCRAFT 0.1))
+(check-expect (aircraft-roll (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
               (aircraft-roll INITIAL-AIRCRAFT))
-(check-expect (aircraft-throttle (step-aircraft INITIAL-AIRCRAFT 0.1))
+(check-expect (aircraft-throttle (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
               (aircraft-throttle INITIAL-AIRCRAFT))
 (check-expect (> (Position-y (aircraft-position
-                         (step-aircraft INITIAL-AIRCRAFT 0.1))) 0)
+                         (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))) 0)
               #true)
 (check-expect
  (< (aircraft-vspeed
      (step-aircraft
+      BOEING-737
       (make-aircraft (make-Position 0 0 0) 1000 0 0 0 0 0 0) 0.1)) 0)
  #true)
 (check-expect
  (> (aircraft-heading
      (step-aircraft
+      BOEING-737
       (make-aircraft (make-Position 0 0 0) 1000 140 0 0 20 0 50) 0.1)) 0)
  #true)
-
-
-; 6. MODULE EXPORTS
+;; Different plane types produce different motion from the same state.
+(check-expect
+ (= (aircraft-airspeed (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
+    (aircraft-airspeed (step-aircraft SR-71 INITIAL-AIRCRAFT 0.1)))
+ #false)
 
 
 ; 6. MODULE EXPORTS
