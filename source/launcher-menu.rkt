@@ -4,6 +4,7 @@
 (require 2htdp/image)
 (require "model.rkt")
 
+;; A MenuOption pairs an airframe with its thumbnail in the selection grid.
 (define-struct menu-option ([airframe Airframe] [silhouette Image]))
 
 ;; The order here determines both the displayed number and the launch key.
@@ -19,6 +20,18 @@
 
 (define DESIGN-WIDTH 1280)
 (define DESIGN-HEIGHT 800)
+(define GRID-SCALE 17/20)
+(define GRID-CENTER-X 640)
+(define GRID-CENTER-Y 429)
+
+;; Square bounds in the 1280 × 800 menu, centered between each screen edge
+;; and the nearest edge of the aircraft grid, with (0, 0) at the top left.
+;; Top and left edges are inclusive. Bottom and right edges are exclusive.
+(define DEPARTURE-TOP-LEFT (make-posn 16 321))
+(define DEPARTURE-BOTTOM-RIGHT (make-posn 233 538))
+(define ARRIVAL-TOP-LEFT (make-posn 1047 321))
+(define ARRIVAL-BOTTOM-RIGHT (make-posn 1264 538))
+
 (define OPTION-WIDTH 450)
 (define OPTION-HEIGHT 74)
 (define OPTION-CARD
@@ -28,6 +41,7 @@
   (rectangle 37 37 "solid" (make-color 34 45 54)))
 
 (: render-option (MenuOption Integer -> Image))
+;; Draws the aircraft card with its silhouette, name, and key (index plus one).
 (define (render-option option index)
   (place-image/align
    (text (airframe-name (menu-option-airframe option)) 22 "white")
@@ -39,31 +53,71 @@
     OPTION-CARD)))
 
 (: option-position (Integer -> Posn))
+;; Finds the card center for a zero-based index, filling each row left to right.
 (define (option-position index)
-  (make-posn (+ 405 (* 470 (modulo index 2)))
-             (+ 294 (* 90 (quotient index 2)))))
+  (make-posn (+ GRID-CENTER-X (* GRID-SCALE (- (* 470 (modulo index 2)) 235)))
+             (+ GRID-CENTER-Y (* GRID-SCALE (- (* 90 (quotient index 2)) 135)))))
 
 (define TITLE
   (text/font "Racket Fly Simulator" 68 "white" "Avenir Next" 'swiss 'normal 'bold #false))
+(define LOGO (bitmap "../resources/images/logo.png"))
+(define TITLE-WITH-LOGO
+  (beside (scale (/ 100 (image-height LOGO)) LOGO)
+          (rectangle 22 1 "solid" "transparent")
+          TITLE))
 (define CREDITS
-  (text/font "Leonida Ilijoska Lorenzo Felix Edoardo Fiorini" 26
+  (text/font "Homemade with passion by: Leonida Ilioska, Edoardo Fiorini and Lorenzo Felix" 26
              (make-color 182 197 206) #false 'roman 'italic 'normal #false))
 
 (define MENU-FOREGROUND
   (place-images
-   (append (list TITLE CREDITS)
+   (append (list TITLE-WITH-LOGO CREDITS)
            (build-list (length MENU-OPTIONS)
-                       (lambda (index) (render-option (list-ref MENU-OPTIONS index) index))))
+                       (lambda (index)
+                         (scale GRID-SCALE (render-option (list-ref MENU-OPTIONS index) index)))))
    (append (list (make-posn 640 111) (make-posn 640 178))
            (build-list (length MENU-OPTIONS) option-position))
    (rectangle DESIGN-WIDTH DESIGN-HEIGHT "solid" "transparent")))
 
-;; Each flyby carries a trail drawn behind its aircraft. The whole sprite
-;; leaves the viewport before the next pass starts.
+(: place-route-square (Posn Posn Number Number Image -> Image))
+;; Scales the design bounds, adds the horizontal offset, and rounds the position
+;; and dimensions to scene pixels. The opposite corner is (x + width, y + height).
+(define (place-route-square top-left bottom-right size x-offset scene)
+  (local [(define x (round (+ (* size (posn-x top-left)) x-offset)))
+          (define y (round (+ (/ (image-height scene) 2)
+                             (* size (- (posn-y top-left) (/ DESIGN-HEIGHT 2))))))
+          (define width (round (* size (- (posn-x bottom-right) (posn-x top-left)))))
+          (define height (round (* size (- (posn-y bottom-right) (posn-y top-left)))))
+          (define panel
+            (overlay (rectangle (max 0 (- width 2)) (max 0 (- height 2))
+                                "solid" (make-color 15 21 27))
+                     (rectangle width height "solid" (make-color 66 83 97))))]
+    (place-image/align panel x y "left" "top" scene)))
+
+(: menu-foreground-at-size (Integer Integer Number -> Image))
+;; Builds the foreground with each square centered in the space beside the grid.
+(define (menu-foreground-at-size width height size)
+  (local [(define extra-width (- width (* size DESIGN-WIDTH)))
+          ;; Split the extra width between the two side gaps and center
+          ;; each square within its expanded gap.
+          (define departure-offset (/ extra-width 4))
+          (define arrival-offset (- extra-width departure-offset))
+          (define foreground
+            (place-image (scale size MENU-FOREGROUND) (/ width 2) (/ height 2)
+                         (rectangle width height "solid" "transparent")))]
+    (place-route-square ARRIVAL-TOP-LEFT ARRIVAL-BOTTOM-RIGHT size arrival-offset
+                        (place-route-square DEPARTURE-TOP-LEFT DEPARTURE-BOTTOM-RIGHT
+                                            size departure-offset foreground))))
+
+;; A Flyby describes one looping background pass. The sprite includes its trail.
+;; ticks is the cycle duration and offset staggers the start, both in ticks.
+;; lane locates the pass midpoint and climb gives its rise as fractions of screen height.
+;; reverse? marks a pass that travels from right to left.
 (define-struct flyby ([sprite-image Image] [ticks Integer] [offset Integer]
                      [lane Number] [climb Number] [reverse? Boolean]))
 
 (: smoke-puff (Integer -> Image))
+;; Draws a puff for a zero-based trail index. Older puffs are larger and fainter.
 (define (smoke-puff age)
   (circle (+ 3.8 (* age 0.21)) "solid" (make-color 138 157 170 (- 69 (* age 3)))))
 
@@ -83,6 +137,8 @@
               (color-alpha color)))
 
 (: flyby-sprite (Image Boolean Number -> Image))
+;; Combines a dimmed silhouette and its trail, then orients it for the pass.
+;; The angle is in degrees and reverse? flips the sprite horizontally before rotation.
 (define (flyby-sprite silhouette reverse? angle)
   (local [(define dimmed
             (color-list->bitmap (map dim-color (image->color-list silhouette))
@@ -102,6 +158,7 @@
                     460 392 0.57 0.27 #false)))
 
 (: place-flyby (Flyby Integer Number Image -> Image))
+;; Places the scaled sprite on its path at the given tick. It wraps once offscreen.
 (define (place-flyby pass tick size scene)
   (local [(define sprite (scale size (flyby-sprite-image pass)))
           (define margin (+ 1 (/ (image-width sprite) 2)))
@@ -113,24 +170,30 @@
           (define y (* height (- (flyby-lane pass) (* (- progress 1/2) (flyby-climb pass)))))]
     (place-image sprite (if (flyby-reverse? pass) (- width x) x) y scene)))
 
-;; The menu caches the scaled foreground while its backdrop animates.
+;; A Menu stores the animation tick, viewport dimensions in scene units, and
+;; the scale and cached foreground image for that viewport.
 (define-struct menu ([tick Integer] [width Integer] [height Integer]
                     [size Number] [foreground Image]))
 
-(define INITIAL-MENU (make-menu 0 DESIGN-WIDTH DESIGN-HEIGHT 1 MENU-FOREGROUND))
+(define INITIAL-MENU
+  (make-menu 0 DESIGN-WIDTH DESIGN-HEIGHT 1
+             (menu-foreground-at-size DESIGN-WIDTH DESIGN-HEIGHT 1)))
 
 (: resize-menu (Menu Integer Integer -> Menu))
+;; Fits the foreground to the new viewport while preserving the animation tick.
 (define (resize-menu menu width height)
   (local [(define size (min (/ width DESIGN-WIDTH) (/ height DESIGN-HEIGHT)))]
     (make-menu (menu-tick menu) width height size
-               (scale size MENU-FOREGROUND))))
+               (menu-foreground-at-size width height size))))
 
 (: advance-menu (Menu -> Menu))
+;; Advances the background animation by one tick.
 (define (advance-menu menu)
   (make-menu (add1 (menu-tick menu)) (menu-width menu) (menu-height menu)
              (menu-size menu) (menu-foreground menu)))
 
 (: airframe-for-key (String -> (Maybe Airframe)))
+;; Looks up the aircraft for a displayed number key. Other keys yield #false.
 (define (airframe-for-key key)
   (local [(define number (string->number key))]
     (if (and (= (string-length key) 1) (integer? number)
@@ -139,6 +202,7 @@
         #false)))
 
 (: render-menu (Menu -> Image))
+;; Draws the animated flybys on black with the title, credits, and grid above them.
 (define (render-menu menu)
   (local [(define width (menu-width menu))
           (define height (menu-height menu))

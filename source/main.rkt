@@ -30,7 +30,8 @@
 ;; in metres. Degree is a Number in [0, 360); Throttle is an Integer in [0, 100].
 ;; Altitude is metres, speeds are metres/second, and pitch and roll are degrees.
 ;; An Airframe (the type of plane) is declared in model.rkt.
-;; A flight view stores the aircraft, its fixed airframe, and its viewport dimensions.
+;; A FlightView stores the current aircraft, its fixed airframe, and the
+;; viewport width and height in scene units.
 (define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
                            [width Integer] [height Integer]))
 
@@ -66,8 +67,8 @@
 ;; Advances 1/30 second of simulated flight per tick, requesting 30 ticks/second.
 (define DT (/ 1 30))
 
-;; Modified state variables: none. Handlers return aircraft values; big-bang
-;; manages the current world by replacing it with each handler's result.
+;; Modified state variables: none. Handlers return updated values and big-bang
+;; replaces the current world with each handler's result.
 ;; These functions are non-recursive, so no termination arguments are needed.
 
 (: update-world (Airframe Aircraft -> Aircraft))
@@ -106,32 +107,38 @@
 
 ;; START SIMULATOR
 (: initial-flight-view (Airframe Integer Integer -> FlightView))
+;; Pairs the chosen airframe's initial aircraft with the given viewport size.
 (define (initial-flight-view plane-type width height)
   (make-flight-view (initial-aircraft plane-type) plane-type width height))
 
 (: resize-flight (FlightView Integer Integer -> FlightView))
+;; Changes the viewport dimensions and preserves the in-flight aircraft state.
 (define (resize-flight flight width height)
   (make-flight-view (flight-view-aircraft flight) (flight-view-airframe flight)
                     width height))
 
 (: advance-flight (FlightView -> FlightView))
+;; Advances the aircraft by one physics step using its selected airframe.
 (define (advance-flight flight)
   (make-flight-view (update-world (flight-view-airframe flight) (flight-view-aircraft flight))
                     (flight-view-airframe flight)
                     (flight-view-width flight) (flight-view-height flight)))
 
 (: control-flight (FlightView KeyEvent -> FlightView))
+;; Applies a flight-control key to the aircraft in the current view.
 (define (control-flight flight key)
   (make-flight-view (handle-key (flight-view-aircraft flight) key)
                     (flight-view-airframe flight)
                     (flight-view-width flight) (flight-view-height flight)))
 
 (: draw-flight (FlightView -> Image))
+;; Renders the current aircraft's instruments in the fullscreen viewport.
 (define (draw-flight flight)
   (render-cockpit-to-fit (flight-view-aircraft flight)
                          (flight-view-width flight) (flight-view-height flight)))
 
 (: flight-ended? (FlightView -> Boolean))
+;; Reports whether the aircraft is at or below ground level.
 (define (flight-ended? flight)
   (ground-reached? (flight-view-aircraft flight)))
 
