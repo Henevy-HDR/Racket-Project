@@ -31,12 +31,12 @@
 ;; in metres. Degree is a Number in [0, 360); Throttle is an Integer in [0, 100].
 ;; Altitude is metres, speeds are metres/second, and pitch and roll are degrees.
 ;; An Airframe (the type of plane) is declared in model.rkt.
-;; A FlightView stores the current aircraft, its fixed airframe, and the
-;; viewport width and height in scene units.
+;; A FlightView stores the current aircraft, its fixed airframe, the viewport
+;; dimensions, and whether the aircraft is still on its takeoff roll.
 (define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
-                           [width Integer] [height Integer]))
+                           [width Integer] [height Integer] [grounded? Boolean]))
 
-;; A FlightScene is an active flight or its crash sequence after ground contact.
+;; A FlightScene is a takeoff roll, airborne flight, or crash sequence.
 (define-type FlightScene (mixed FlightView Crash))
 
 ;; INITIAL CONDITIONS
@@ -44,9 +44,11 @@
 (define INITIAL-POSITION (make-Position 0 0 0))
 (define INITIAL-ALTITUDE 1000)   ; metres
 (define INITIAL-THROTTLE 50)     ; percent
+(define INITIAL-GROUND-AIRCRAFT (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
+(define GROUND-PITCH-LIMIT 12)   ; degrees of nose-up rotation before liftoff
 
 (: initial-aircraft (Airframe -> Aircraft))
-;; Creates the starting aircraft for a plane type: level, heading north,
+;; Creates a standard airborne aircraft for a plane type: level, heading north,
 ;; at INITIAL-ALTITUDE and flying at the plane type's cruise speed.
 (define (initial-aircraft plane-type)
   (make-aircraft INITIAL-POSITION
@@ -64,7 +66,7 @@
               (airframe-cruise-speed CESSNA-172))
 
 ;; INITIAL-CONDITION : Aircraft
-;; Default starting aircraft (the airliner), kept for tests and other modules.
+;; Standard airborne airliner, kept for tests and other modules.
 (define INITIAL-CONDITION (initial-aircraft BOEING-737))
 
 ;; DT : Number
@@ -83,8 +85,7 @@
 
 (define INITIAL_POSITION (make-degree-coordinate 0 0))
 (: ground-reached? (Aircraft -> Boolean))
-;; Ends the airborne simulation at or below zero altitude.
-;; This is a stopping condition, not a takeoff or landing model.
+;; Reports whether the aircraft is at or below flat ground level.
 (define (ground-reached? plane)
   (<= (aircraft-altitude plane) 0))
 
@@ -92,8 +93,6 @@
 ;; EXECUTABLE INPUT/OUTPUT EXAMPLES
 (define FREEFALL-EXAMPLE
   (make-aircraft INITIAL-POSITION 1000 0 0 0 0 0 0))
-(define GROUND-EXAMPLE
-  (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
   
 ;; From rest with no thrust or lift, one tick applies gravitational acceleration.
 (check-within
@@ -104,36 +103,48 @@
                 0 0 0 (- (* 9.80665 DT)) 0)
  0.000001)
 (check-expect (ground-reached? INITIAL-CONDITION) #false)
-(check-expect (ground-reached? GROUND-EXAMPLE) #true)
+(check-expect (ground-reached? INITIAL-GROUND-AIRCRAFT) #true)
 (check-expect
  (ground-reached? (make-aircraft INITIAL-POSITION -1 0 0 0 0 0 0))
  #true)
 
 ;; START SIMULATOR
 (: initial-flight-view (Airframe Integer Integer -> FlightView))
-;; Pairs the chosen airframe's initial aircraft with the given viewport size.
+;; Starts the chosen airframe at rest on the ground in the given viewport.
 (define (initial-flight-view plane-type width height)
-  (make-flight-view (initial-aircraft plane-type) plane-type width height))
+  (make-flight-view INITIAL-GROUND-AIRCRAFT plane-type width height #true))
 
 (: resize-flight (FlightView Integer Integer -> FlightView))
 ;; Changes the viewport dimensions and preserves the in-flight aircraft state.
 (define (resize-flight flight width height)
   (make-flight-view (flight-view-aircraft flight) (flight-view-airframe flight)
-                    width height))
+                    width height (flight-view-grounded? flight)))
 
 (: advance-flight (FlightView -> FlightView))
-;; Advances the aircraft by one physics step using its selected airframe.
+;; Applies the ground constraint until the physics produces positive altitude.
 (define (advance-flight flight)
-  (make-flight-view (update-world (flight-view-airframe flight) (flight-view-aircraft flight))
-                    (flight-view-airframe flight)
-                    (flight-view-width flight) (flight-view-height flight)))
+  (local [(define plane-type (flight-view-airframe flight))
+          (define plane (flight-view-aircraft flight))
+          (define grounded? (flight-view-grounded? flight))
+          (define next
+            (if grounded? (step-ground-aircraft plane-type plane DT)
+                (update-world plane-type plane)))]
+    (make-flight-view next plane-type (flight-view-width flight) (flight-view-height flight)
+                      (and grounded? (ground-reached? next)))))
 
 (: control-flight (FlightView KeyEvent -> FlightView))
-;; Applies a flight-control key to the aircraft in the current view.
+;; Applies flight controls. During the takeoff roll, the wheels keep the wings
+;; level and limit how far the nose can rotate.
 (define (control-flight flight key)
-  (make-flight-view (handle-key (flight-view-aircraft flight) key)
-                    (flight-view-airframe flight)
-                    (flight-view-width flight) (flight-view-height flight)))
+  (local [(define grounded? (flight-view-grounded? flight))
+          (define controlled (handle-key (flight-view-aircraft flight) key))
+          (define plane
+            (if grounded?
+                (set-pitch (set-roll controlled 0)
+                           (max 0 (min GROUND-PITCH-LIMIT (aircraft-pitch controlled))))
+                controlled))]
+    (make-flight-view plane (flight-view-airframe flight)
+                      (flight-view-width flight) (flight-view-height flight) grounded?)))
 
 (: draw-flight (FlightView -> Image))
 ;; Renders the current aircraft's instruments in the fullscreen viewport.
@@ -142,9 +153,19 @@
                          (flight-view-width flight) (flight-view-height flight)))
 
 (: flight-ended? (FlightView -> Boolean))
-;; Reports whether the aircraft is at or below ground level.
+;; Detects ground contact after the aircraft has been airborne.
 (define (flight-ended? flight)
-  (ground-reached? (flight-view-aircraft flight)))
+  (and (not (flight-view-grounded? flight))
+       (ground-reached? (flight-view-aircraft flight))))
+
+(define PARKED-VIEW (initial-flight-view CESSNA-172 960 540))
+(define ROTATION-VIEW
+  (make-flight-view (make-aircraft INITIAL-POSITION 0 42 0 8 0 0 100) CESSNA-172 960 540 #true))
+(check-expect (flight-ended? (advance-flight PARKED-VIEW)) #false)
+(check-expect (flight-view-aircraft (control-flight PARKED-VIEW "right")) INITIAL-GROUND-AIRCRAFT)
+(check-expect (flight-view-grounded? (advance-flight ROTATION-VIEW)) #false)
+(check-expect (flight-ended? (make-flight-view INITIAL-GROUND-AIRCRAFT CESSNA-172 960 540 #false))
+              #true)
 
 (: advance-flight-scene (FlightScene -> FlightScene))
 ;; Steps the flight or crash animation. Ground contact freezes the last
@@ -160,7 +181,7 @@
             next))))
 
 (: control-flight-scene (FlightScene KeyEvent -> FlightScene))
-;; Applies flight controls while the aircraft is airborne.
+;; Applies flight controls during the takeoff roll and in the air.
 (define (control-flight-scene scene key)
   (if (crash? scene) scene (control-flight scene key)))
 

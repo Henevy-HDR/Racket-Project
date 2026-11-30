@@ -633,8 +633,36 @@ This module performs ONLY physics calculations -- it should stay this way btw.
     (aircraft-airspeed (step-aircraft SR-71 INITIAL-AIRCRAFT 0.1)))
  #false)
 
+(: step-ground-aircraft (Airframe Aircraft Number -> Aircraft))
+;; Steps a level-wing aircraft from altitude and vertical speed zero. Keeps
+;; the airborne result if it lifts off, or keeps only its horizontal motion.
+(define (step-ground-aircraft plane-type aircraft dt)
+  (local [(define next (step-aircraft plane-type aircraft dt))]
+    (if (> (aircraft-altitude next) 0)
+        next
+        (make-aircraft (aircraft-position next)
+                       0
+                       (calculate-horizontal-speed (aircraft-airspeed next)
+                                                   (aircraft-vspeed next))
+                       (aircraft-heading next)
+                       (aircraft-pitch next)
+                       (aircraft-roll next)
+                       0
+                       (aircraft-throttle next)))))
+
+(define PARKED-CESSNA
+  (make-aircraft (make-Position 0 0 0) 0 0 0 0 0 0 0))
+(define LIFTOFF-CESSNA
+  (make-aircraft (make-Position 0 0 0) 0 42 0 8 0 0 100))
+(check-within (step-ground-aircraft CESSNA-172 PARKED-CESSNA 1/30)
+              PARKED-CESSNA 0.000001)
+(check-expect (> (aircraft-altitude (step-ground-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30)) 0)
+              #true)
+(check-within (step-ground-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30)
+              (step-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30) 0.000001)
+
 
 ; 6. MODULE EXPORTS
 
 (provide INITIAL-AIRCRAFT)
-(provide step-aircraft)
+(provide step-aircraft step-ground-aircraft)
