@@ -95,3 +95,6 @@
   (on-key handle-key)
   (to-draw render-cockpit)
   (stop-when ground-reached?))
+
+(provide INITIAL-CONDITION)
+(provide big-bang INITIAL-CONDITION name on-tick update-world DT on-key handle-key to-draw render-cockpit stop-when ground-reached?)
