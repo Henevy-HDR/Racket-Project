@@ -16,6 +16,8 @@
 
 (require sludges)
 (require 2htdp/universe)
+(require racket/class)
+(require racket/gui/base)
 (require "model.rkt")
 (require "physics.rkt")
 (require "render.rkt")
@@ -181,13 +183,40 @@
 (define (flight-scene-aircraft scene)
   (if (crash? scene) (crash-aircraft scene) (flight-view-aircraft scene)))
 
+(: configure-fullscreen-canvas (-> Void))
+;; big-bang's fullscreen callback runs in its own eventspace with one
+;; frame and one canvas. Keep its editor and input handlers in a borderless canvas.
+(define (configure-fullscreen-canvas)
+  (local [(define frame (first (get-top-level-windows)))
+          (define original (first (send frame get-children)))
+          (define editor (send original get-editor))
+          (define borderless
+            (new (class editor-canvas%
+                   (super-new)
+                   (define/override (on-char event) (send original on-char event))
+                   (define/override (on-event event) (send original on-event event)))
+                 [parent frame]
+                 [style '(no-border no-hscroll no-vscroll deleted)]
+                 [horizontal-inset 0]
+                 [vertical-inset 0]))]
+    (begin
+      (send borderless set-canvas-background (make-object color% 0 0 0))
+      (send original set-editor #false)
+      (send borderless set-editor editor)
+      (send frame change-children (lambda (_) (list borderless)))
+      (send borderless focus))))
+
 (: start-flight (Airframe -> Aircraft))
 ;; Opens the fullscreen cockpit and returns the final aircraft on exit.
 (define (start-flight plane-type)
   (flight-scene-aircraft
    (big-bang (initial-flight-view plane-type 960 540)
      (name (string-append "Flight simulator - " (airframe-name plane-type)))
-     (display-mode 'fullscreen resize-flight)
+     (display-mode 'fullscreen
+                   (lambda (flight width height)
+                     (begin
+                       (configure-fullscreen-canvas)
+                       (resize-flight flight width height))))
      (on-tick advance-flight-scene DT)
      (on-key (lambda (flight key)
                (if (key=? key "escape")
@@ -203,3 +232,4 @@
          draw-flight flight-ended?)
 (provide FlightScene advance-flight-scene control-flight-scene
          draw-flight-scene flight-scene-aircraft)
+(provide configure-fullscreen-canvas)

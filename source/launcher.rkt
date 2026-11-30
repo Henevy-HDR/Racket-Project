@@ -25,9 +25,11 @@
 (: resize-simulator (SimulatorWorld Integer Integer -> SimulatorWorld))
 ;; Sets the initial viewport. A crash scene already has its frozen cockpit image.
 (define (resize-simulator world width height)
-  (cond [(menu? world) (resize-menu world width height)]
-        [(flight-view? world) (resize-flight world width height)]
-        [else world]))
+  (begin
+    (configure-fullscreen-canvas)
+    (cond [(menu? world) (resize-menu world width height)]
+          [(flight-view? world) (resize-flight world width height)]
+          [else world])))
 
 (: tick-simulator (SimulatorWorld -> SimulatorWorld))
 ;; Advances the menu, the flight physics, or the crash animation.
