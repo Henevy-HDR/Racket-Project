@@ -89,46 +89,27 @@
   )
 
 
-;(: altitude->zoom (Number ))
+(: altitude->zoom (Number -> Number))
+; takes altitude (0m <-> +infinity) and
+; returns a zoom value from 0 to 19
+
+(define (altitude->zoom z)
+(cond
+  [(and (>= z 0) (< z 10000)) (- 19 (floor (/ z 10)))]
+  [(and (>= z 10000) (< z 12500)) 10]
+  [(and (>= z 12500) (< z 15000)) 9]
+  [(and (>= z 12500) (< z 30000)) 8]
+  [(and (>= z 30000) (< z 50000)) 7]
+  [(and (>= z 50000) (< z 70000)) 6]
+  [(and (>= z 70000) (< z 85000)) 5]
+  [(and (>= z 85000) (< z 100000)) 4]
+  [(>= z 100000) 3]
+  ))
 
 (provide deg_coordinates->tile)
+(provide altitude->zoom)
 
 ; tests
 
 (define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test Position
 (define DISTP (make-Position 0 0 0)) ; test distance
-
-; first test:
-(define ZOOM 10)
-(define DEGREE_COORDINATES_1 (distance->degree-coord (make-Position 0 0 0) TESTP))
-
-(define my_x (degree-coordinate-x DEGREE_COORDINATES_1))
-
-(define my_y (degrees->radians (degree-coordinate-y DEGREE_COORDINATES_1)))
-
-(define my_n (expt 2 ZOOM))
-
-(define my_tile_cols
-  (make-posn
-     (exact-floor (* my_n (/ (+ my_x 180) 360)))
-     (exact-floor (* 0.5 my_n (- 1 (/ (log (+ (tan my_y) (/ 1 (cos my_y)))) pi))))
-     ))
-
-(define TILE_COLUMNS_1 (coordinates->tile-columns DEGREE_COORDINATES_1 ZOOM))
-
-(define URL_1 (get-url TILE_COLUMNS_1 10))
-
-(define TILE_1 (load-tile-from-url URL_1))
-
-
-; final-version test
-(define ZOOM_LEVEL 19)
-(define DISTANCE (make-Position 0 0 0))
-
-(define BOLOGNA (make-degree-coordinate 11.3465 44.4942))
-(define SKOPIA (make-degree-coordinate 21.4250 41.9950))
-(define CURACAO (make-degree-coordinate -68.9361 12.1069))
-
-(define BOLOGNA_tile (deg_coordinates->tile DISTANCE BOLOGNA ZOOM_LEVEL))
-(define SKOPIA_tile (deg_coordinates->tile DISTANCE SKOPIA ZOOM_LEVEL))
-(define CURACAO_tile (deg_coordinates->tile DISTANCE CURACAO ZOOM_LEVEL))
