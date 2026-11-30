@@ -6,7 +6,6 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: contains the main program logic, manages the world state,
 ;          and coordinates the physics engine with the simulation.
-; TODO: implement event handlers, world updates, and integration. (and add crash animation)
 ; Purpose: launches the cockpit, advances physics and handles keyboard controls.
 
 #|
@@ -21,6 +20,8 @@
 (require "physics.rkt")
 (require "render.rkt")
 (require "controls.rkt")
+(require "crash.rkt")
+(require "crash-audio.rkt")
 
 ;; DATA DEFINITIONS
 ;; Aircraft and its Position structure are declared in model.rkt.
@@ -34,6 +35,9 @@
 ;; viewport width and height in scene units.
 (define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
                            [width Integer] [height Integer]))
+
+;; A FlightScene is an active flight or its crash sequence after ground contact.
+(define-type FlightScene (mixed FlightView Crash))
 
 ;; INITIAL CONDITIONS
 ;; Position heading must agree with the aircraft heading.
@@ -142,20 +146,47 @@
 (define (flight-ended? flight)
   (ground-reached? (flight-view-aircraft flight)))
 
+(: advance-flight-scene (FlightScene -> FlightScene))
+;; Steps the flight or crash animation. Ground contact freezes the last
+;; airborne view and starts the sound once, on the transition.
+(define (advance-flight-scene scene)
+  (if (crash? scene)
+      (advance-crash scene (current-milliseconds))
+      (local [(define next (advance-flight scene))]
+        (if (flight-ended? next)
+            (local [(define impact (make-crash (flight-view-aircraft next) (draw-flight scene)
+                                             (current-milliseconds) 0))]
+              (begin (play-crash-sound) impact))
+            next))))
+
+(: control-flight-scene (FlightScene KeyEvent -> FlightScene))
+;; Applies flight controls while the aircraft is airborne.
+(define (control-flight-scene scene key)
+  (if (crash? scene) scene (control-flight scene key)))
+
+(: draw-flight-scene (FlightScene -> Image))
+;; Draws the cockpit or the current frame of the crash sequence.
+(define (draw-flight-scene scene)
+  (if (crash? scene) (draw-crash scene) (draw-flight scene)))
+
+(: flight-scene-aircraft (FlightScene -> Aircraft))
+;; Returns the live aircraft or its final state at ground contact.
+(define (flight-scene-aircraft scene)
+  (if (crash? scene) (crash-aircraft scene) (flight-view-aircraft scene)))
+
 (: start-flight (Airframe -> Aircraft))
 ;; Opens the fullscreen cockpit and returns the final aircraft on exit.
 (define (start-flight plane-type)
-  (flight-view-aircraft
+  (flight-scene-aircraft
    (big-bang (initial-flight-view plane-type 960 540)
      (name (string-append "Flight simulator - " (airframe-name plane-type)))
      (display-mode 'fullscreen resize-flight)
-     (on-tick advance-flight DT)
+     (on-tick advance-flight-scene DT)
      (on-key (lambda (flight key)
                (if (key=? key "escape")
                    (stop-with flight)
-                   (control-flight flight key))))
-     (to-draw draw-flight)
-     (stop-when flight-ended?)
+                   (control-flight-scene flight key))))
+     (to-draw draw-flight-scene)
      (close-on-stop #true))))
 
 (provide INITIAL-CONDITION DT)
@@ -163,3 +194,5 @@
 (provide FlightView flight-view? flight-view-aircraft
          initial-flight-view resize-flight advance-flight control-flight
          draw-flight flight-ended?)
+(provide FlightScene advance-flight-scene control-flight-scene
+         draw-flight-scene flight-scene-aircraft)

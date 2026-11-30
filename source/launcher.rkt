@@ -11,9 +11,8 @@
 (require "main.rkt")
 (require "launcher-menu.rkt")
 
-;; An aircraft selection changes the world from Menu to FlightView inside
-;; one window, so there is no second native fullscreen transition.
-(define-type SimulatorWorld (mixed Menu FlightView))
+;; The menu, flight, and crash sequence share a single fullscreen window.
+(define-type SimulatorWorld (mixed Menu FlightScene))
 
 (: choose-flight (Menu KeyEvent -> SimulatorWorld))
 ;; Starts the chosen flight at the menu's viewport size when a listed key is pressed.
@@ -24,30 +23,21 @@
         menu)))
 
 (: resize-simulator (SimulatorWorld Integer Integer -> SimulatorWorld))
-;; Sets the viewport for whichever scene the simulator is displaying.
+;; Sets the initial viewport. A crash scene already has its frozen cockpit image.
 (define (resize-simulator world width height)
-  (if (flight-view? world)
-      (resize-flight world width height)
-      (resize-menu world width height)))
+  (cond [(menu? world) (resize-menu world width height)]
+        [(flight-view? world) (resize-flight world width height)]
+        [else world]))
 
 (: tick-simulator (SimulatorWorld -> SimulatorWorld))
-;; Advances the menu animation or runs one flight physics step.
+;; Advances the menu, the flight physics, or the crash animation.
 (define (tick-simulator world)
-  (if (flight-view? world)
-      (advance-flight world)
-      (advance-menu world)))
+  (if (menu? world) (advance-menu world) (advance-flight-scene world)))
 
 (: draw-simulator (SimulatorWorld -> Image))
-;; Draws the menu or cockpit for the current world.
+;; Draws the menu, live cockpit, or crash sequence for the current world.
 (define (draw-simulator world)
-  (if (flight-view? world)
-      (draw-flight world)
-      (render-menu world)))
-
-(: simulator-ended? (SimulatorWorld -> Boolean))
-;; Signals that an active flight has reached ground level.
-(define (simulator-ended? world)
-  (and (flight-view? world) (flight-ended? world)))
+  (if (menu? world) (render-menu world) (draw-flight-scene world)))
 
 (define FINAL-WORLD
   (big-bang INITIAL-MENU
@@ -56,10 +46,9 @@
     (on-tick tick-simulator DT)
     (on-key (lambda (world key)
               (cond [(key=? key "escape") (stop-with world)]
-                    [(flight-view? world) (control-flight world key)]
-                    [else (choose-flight world key)])))
+                    [(menu? world) (choose-flight world key)]
+                    [else (control-flight-scene world key)])))
     (to-draw draw-simulator)
-    (stop-when simulator-ended?)
     (close-on-stop #true)))
 
-(if (flight-view? FINAL-WORLD) (flight-view-aircraft FINAL-WORLD) #false)
+(if (menu? FINAL-WORLD) #false (flight-scene-aircraft FINAL-WORLD))

@@ -220,5 +220,5 @@
 (check-expect (image-width (render-menu (resize-menu INITIAL-MENU 1920 1080))) 1920)
 (check-expect (image-height (render-menu (resize-menu INITIAL-MENU 1440 900))) 900)
 
-(provide Menu INITIAL-MENU menu-width menu-height
+(provide Menu menu? INITIAL-MENU menu-width menu-height
          resize-menu advance-menu airframe-for-key render-menu)
