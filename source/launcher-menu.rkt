@@ -63,7 +63,7 @@
              (+ GRID-CENTER-Y (* GRID-SCALE (- (* 90 (quotient index 2)) 135)))))
 
 (define TITLE
-  (text/font "Racket Fly Simulator" 68 "white" "Avenir Next" 'swiss 'normal 'bold #false))
+  (text/font "Racket Fly Simulator" 69 "white" "Avenir Next" 'swiss 'normal 'bold #false))
 (define LOGO (bitmap "../resources/images/logo.png"))
 (define TITLE-WITH-LOGO
   (beside (scale (/ 100 (image-height LOGO)) LOGO)
