@@ -10,7 +10,6 @@
 
 (require sludges)
 (require 2htdp/universe)
-(require 2htdp/image)
 (require "model.rkt")
 (require "main.rkt")
 (require "launcher-menu.rkt")
