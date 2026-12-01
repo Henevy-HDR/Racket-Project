@@ -1,3 +1,7 @@
+# How to Display a Map
+Use (display_map (make-Position DELTA_X DELTA_Y DELTA_Z) INITIAL_COORDINATE altitude heading)
+with to 
+
 # MILESTONE
 
 **Instrument-Based Interactive Flight Simulator**

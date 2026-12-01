@@ -6,8 +6,8 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: implements the logic to load tiles from OSM
 ;          (OpenStreetMap) for a certain coordinate and render
-;          a map in 9 tile-sized blocks format with the aircraft marker
-;          displayed at the center.
+;          a map in a tile-sized block format with the aircraft marker
+;          (and a red dot at its precise center) displayed at the center.
 ; TODO: (maybe) create a custom struct for tile columns
 ;               break functions into smaller ones (eg the
 ;               x-y ones can be broken into x+y+total)
@@ -15,7 +15,6 @@
 (require 2htdp/image)
 (require math/base)
 (require "model.rkt")
-(require "main.rkt")
 
 ; CONSTANTS
 ; Display-settings constants
@@ -26,6 +25,9 @@
 
 ; Display constants
 (define empty-tile (rectangle 100 50 "outline" "black"))
+(define red_dot_marker (circle 6 "solid" "red"))
+(define airplane_marker (overlay red_dot_marker (scale 0.05 (bitmap "images/airplane_marker.png"))))
+
 
 ; OSM constants
 (define OSM_base_url "https://tile.openstreetmap.org")
@@ -88,6 +90,11 @@
   (load-tile-from-url (get-url (coordinates->tile-columns (distance->degree-coord distance coordinates) zoom) zoom))
   )
 
+(: add_marker_to_map (Degree Image -> Image))
+; add rotated airplane-marker to the map
+
+(define (add_marker_to_map dir img)
+  (overlay (rotate dir airplane_marker) img))
 
 (: altitude->zoom (Number -> Number))
 ; takes altitude (0m <-> +infinity) and
@@ -95,7 +102,7 @@
 
 (define (altitude->zoom z)
 (cond
-  [(and (>= z 0) (< z 10000)) (- 19 (floor (/ z 10)))]
+  [(and (>= z 0) (< z 10000)) (- 19 (floor (/ z 1000)))]
   [(and (>= z 10000) (< z 12500)) 10]
   [(and (>= z 12500) (< z 15000)) 9]
   [(and (>= z 12500) (< z 30000)) 8]
@@ -106,10 +113,38 @@
   [(>= z 100000) 3]
   ))
 
+(: display_map (Position DegreeCoordinate Number Number -> Image))
+; Display map with marker based on initial
+; coordinate and x-y distance from it
+
+; (display_map (make-Position 0 0 0) BOLOGNA 2000 20)
+
+(define (display_map distance coordinates altitude heading)
+(add_marker_to_map (* heading -1) (deg_coordinates->tile distance coordinates (altitude->zoom altitude))
+  ))
+
+
+
+
+
+
 (provide deg_coordinates->tile)
 (provide altitude->zoom)
+(provide add_marker_to_map)
+(provide display_map)
 
 ; tests
+;(define ZOOM_LEVEL 19)
+;(define DISTANCE (make-Position 0 0 0))
 
-(define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test Position
-(define DISTP (make-Position 0 0 0)) ; test distance
+;(define BOLOGNA (make-degree-coordinate 11.3465 44.4942))
+;(define SKOPIA (make-degree-coordinate 21.4250 41.9950))
+;(define CURACAO (make-degree-coordinate -68.9361 12.1069))
+
+;(define BOLOGNA_tile (deg_coordinates->tile DISTANCE BOLOGNA ZOOM_LEVEL))
+;(define SKOPIA_tile (deg_coordinates->tile DISTANCE SKOPIA ZOOM_LEVEL))
+;(define CURACAO_tile (deg_coordinates->tile DISTANCE CURACAO ZOOM_LEVEL))
+
+
+
+
