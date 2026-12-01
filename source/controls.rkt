@@ -5,7 +5,9 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Filename: controls.rkt
 ; Purpose: converts keyboard input into aircraft pitch, roll and throttle settings, will drive the simulation in main, based on the instrumnets and physics. 
-; TODO: Quit the sim implementation. 
+; TODO:
+; 1) ADD FUNCTIONAL MAX AND MIN FOR PLANE ROLL.
+; 2) ADD BARREL ROLL FEATURE FTW
 
 (require sludges)
 (require 2htdp/universe)
