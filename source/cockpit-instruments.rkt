@@ -1043,7 +1043,7 @@
    (list (make-posn 480 490) (make-posn 290 440) (make-posn 650 450)
          (make-posn 320 290) (make-posn 650 290) (make-posn 205 290)
          (make-posn 480 290) (make-posn 835 415) (make-posn 480 270))
-   canvas))
+      canvas))
 (check-expect
  (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon)
  EXPECTED-PREVIEW-LAYOUT)
