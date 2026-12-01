@@ -73,8 +73,6 @@
 (define (update-world plane-type plane)
   (step-aircraft plane-type plane DT))
 
-(define MAP-ORIGIN (make-degree-coordinate 11.3465 44.4942))
-
 (: ground-reached? (Aircraft -> Boolean))
 ;; Reports whether the aircraft is at or below flat ground level.
 (define (ground-reached? plane)

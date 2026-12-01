@@ -812,8 +812,12 @@
 (check-expect
  (position->tile-url DISTP (make-degree-coordinate 180 -90) 15)
  "https://tile.openstreetmap.org/15/0/32767.png")
-(check-expect (map altitude->zoom (list -1 0 749.9 750.0 1499 1500 6749 6750 12499 12500 100000))
-              (list 19 19 19 18 18 17 11 10 10 9 3))
+;; Zoom 19 holds to about 38.6 m. Doubling altitude then drops one level
+;; through the middle of the range, with zoom 0 at the widest scale.
+(check-expect (map altitude->zoom
+                   (list -1 0 38 39 250 500 1000 2000 4000 8000
+                         10000 100000 100000000))
+              (list 19 19 19 18 16 15 14 13 12 11 10 7 0))
 
 ;; FLIGHT UPDATES AND TAKEOFF (main.rkt)
 

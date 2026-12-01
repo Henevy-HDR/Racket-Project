@@ -14,6 +14,10 @@
 ; OSM constants
 (define OSM_base_url "https://tile.openstreetmap.org")
 (define image_extension ".png")
+(define MAP-ORIGIN (make-degree-coordinate 11.3465 44.4942))
+;; Local parallel circumference using the WGS 84 equatorial radius in metres.
+(define CIRCUMFERENCE-AT-ORIGIN
+  (* 2 pi 6378137 (cos (degrees->radians (degree-coordinate-y MAP-ORIGIN)))))
 
 (: distance->degree-coord (Position DegreeCoordinate -> DegreeCoordinate))
 ; computes the new degree coordinates (longitude and latitude) using the
@@ -71,18 +75,15 @@
 
 
 (: altitude->zoom (Number -> Integer))
-;; Altitude is in metres. Higher flight uses wider map coverage.
+;; Treat the single map tile as a 90-degree downward view over flat ground,
+;; so its target width is twice the aircraft's altitude in metres.
+;; At the map's starting latitude, each zoom level halves the tile width.
 (define (altitude->zoom altitude)
-  (cond
-    [(< altitude 12500) (max 10 (- 19 (exact-floor (/ (max 0 altitude) 250))))]
-    [(< altitude 15000) 9]
-    [(< altitude 30000) 8]
-    [(< altitude 50000) 7]
-    [(< altitude 70000) 6]
-    [(< altitude 85000) 5]
-    [(< altitude 100000) 4]
-    [else 3]))
+  (local [(define ground-width (* 2 (max 1 altitude)))
+          (define zoom (log (/ CIRCUMFERENCE-AT-ORIGIN ground-width) 2))]
+    (exact-round (max 0 (min 19 zoom)))))
 
+(provide MAP-ORIGIN)
 (provide deg_coordinates->tile)
 (provide altitude->zoom)
 (provide position->tile-url)
