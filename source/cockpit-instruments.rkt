@@ -14,7 +14,6 @@
 
 (require 2htdp/universe)
 (require 2htdp/image)
-(require COCKracket/draw)
 (require sludges)
 
 ;; All inputs and outputs below use built-in Number, String and Image types.
@@ -678,21 +677,19 @@
 ;parts
 ;altimeter-canvas
 (define altimeter-canvas
-  (overlay
-   (rectangle altimeter-size altimeter-size "solid" altimeter-panel-color)
-   (rectangle (+ altimeter-size 3) (+ altimeter-size 3) "solid" "black")))
+  (overlay (rectangle altimeter-size altimeter-size "solid" altimeter-panel-color)
+           (rectangle (+ altimeter-size 3) (+ altimeter-size 3) "solid" "black")))
 
 ;altimeter-dial
 (define altimeter-dial
-  (overlay
-   (circle altimeter-dial-radius "solid" altimeter-color)
-   (circle (+ altimeter-dial-radius 3) "solid" altimeter-color-outline)))
+  (overlay (circle altimeter-dial-radius "solid" altimeter-color)
+           (circle (+ altimeter-dial-radius 3) "solid" altimeter-color-outline)))
 
 ;altimeter-readout
 (define altimeter-readout
-  (overlay
-   (rectangle altimeter-readout-width altimeter-readout-height "solid" altimeter-color)
-   (rectangle (+ altimeter-readout-width 2) (+ altimeter-readout-height 2) "solid" altimeter-color-outline)))
+  (overlay (rectangle altimeter-readout-width altimeter-readout-height "solid" altimeter-color)
+           (rectangle (+ altimeter-readout-width 2) (+ altimeter-readout-height 2) "solid"
+                      altimeter-color-outline)))
 
 ;altimeter-needle, pointing up before rotation
 (define altimeter-needle
@@ -795,31 +792,26 @@
 
 ;details
 ;airspeed-tick
-(define airspeed-tick
-  (rectangle 2 6 "solid" airspeed-color-outline))
+(define airspeed-tick (rectangle 2 6 "solid" airspeed-color-outline))
 
 ;airspeed-hub
-(define airspeed-hub
-  (circle 3 "solid" airspeed-detail-color))
+(define airspeed-hub (circle 3 "solid" airspeed-detail-color))
 
 ;parts
 ;airspeed-canvas
 (define airspeed-canvas
-  (overlay
-   (rectangle airspeed-size airspeed-size "solid" airspeed-panel-color)
-   (rectangle (+ airspeed-size 3) (+ airspeed-size 3) "solid" airspeed-color)))
+  (overlay (rectangle airspeed-size airspeed-size "solid" airspeed-panel-color)
+           (rectangle (+ airspeed-size 3) (+ airspeed-size 3) "solid" airspeed-color)))
 
 ;airspeed-dial
 (define airspeed-dial
-  (overlay
-   (circle airspeed-dial-radius "solid" airspeed-color)
-   (circle (+ airspeed-dial-radius 3) "solid" airspeed-color-outline)))
+  (overlay (circle airspeed-dial-radius "solid" airspeed-color)
+           (circle (+ airspeed-dial-radius 3) "solid" airspeed-color-outline)))
 
 ;airspeed-readout
 (define airspeed-readout
-  (overlay
-   (rectangle airspeed-readout-width airspeed-readout-height "solid" airspeed-color)
-   (rectangle (+ airspeed-readout-width 2) (+ airspeed-readout-height 2)
+  (overlay (rectangle airspeed-readout-width airspeed-readout-height "solid" airspeed-color)
+           (rectangle (+ airspeed-readout-width 2) (+ airspeed-readout-height 2)
               "solid" airspeed-color-outline)))
 
 ;airspeed-needle, pointing up before rotation
@@ -918,31 +910,26 @@
 
 ;details
 ;vertical-speed-tick
-(define vertical-speed-tick
-  (rectangle 2 6 "solid" vertical-speed-color-outline))
+(define vertical-speed-tick (rectangle 2 6 "solid" vertical-speed-color-outline))
 
 ;vertical-speed-hub
-(define vertical-speed-hub
-  (circle 3 "solid" vertical-speed-detail-color))
+(define vertical-speed-hub (circle 3 "solid" vertical-speed-detail-color))
 
 ;parts
 ;vertical-speed-canvas
 (define vertical-speed-canvas
-  (overlay
-   (rectangle vertical-speed-size vertical-speed-size "solid" vertical-speed-panel-color)
-   (rectangle (+ vertical-speed-size 3) (+ vertical-speed-size 3) "solid" vertical-speed-color)))
+  (overlay (rectangle vertical-speed-size vertical-speed-size "solid" vertical-speed-panel-color)
+           (rectangle (+ vertical-speed-size 3) (+ vertical-speed-size 3) "solid" vertical-speed-color)))
 
 ;vertical-speed-dial
 (define vertical-speed-dial
-  (overlay
-   (circle vertical-speed-dial-radius "solid" vertical-speed-color)
-   (circle (+ vertical-speed-dial-radius 3) "solid" vertical-speed-color-outline)))
+  (overlay (circle vertical-speed-dial-radius "solid" vertical-speed-color)
+           (circle (+ vertical-speed-dial-radius 3) "solid" vertical-speed-color-outline)))
 
 ;vertical-speed-readout
 (define vertical-speed-readout
-  (overlay
-   (rectangle vertical-speed-readout-width vertical-speed-readout-height "solid" vertical-speed-color)
-   (rectangle (+ vertical-speed-readout-width 2) (+ vertical-speed-readout-height 2)
+  (overlay (rectangle vertical-speed-readout-width vertical-speed-readout-height "solid" vertical-speed-color)
+           (rectangle (+ vertical-speed-readout-width 2) (+ vertical-speed-readout-height 2)
               "solid" vertical-speed-color-outline)))
 
 ;vertical-speed-needle, pointing up before rotation
@@ -1046,21 +1033,18 @@
 
 ;detail
 ;tick
-(define horizon-pitch-tick
-  (rectangle 34 1 "solid" horizon-detail-color))
+(define horizon-pitch-tick (rectangle 34 1 "solid" horizon-detail-color))
 
 ;parts
 ;horizon-canvas
 (define horizon-canvas
-  (overlay
-   (rectangle 166 166 "solid" horizon-panel-color)
-   (rectangle horizon-size horizon-size "solid" "black")))
+  (overlay (rectangle 166 166 "solid" horizon-panel-color)
+           (rectangle horizon-size horizon-size "solid" "black")))
 
 ;horizon-readout
 (define horizon-readout
-  (overlay
-   (rectangle 128 14 "solid" "black")
-   (rectangle 130 16 "solid" "slategray")))
+  (overlay (rectangle 128 14 "solid" "black")
+           (rectangle 130 16 "solid" "slategray")))
 
 ;horizon-base
 (define horizon-base
@@ -1072,21 +1056,16 @@
    horizon-canvas))
 
 ;horizon-window
-(define horizon-window
-  (rectangle horizon-window-width horizon-window-height
-             "solid" "transparent"))
+(define horizon-window (rectangle horizon-window-width horizon-window-height "solid" "transparent"))
 
 ;horizon-window-border
 (define horizon-window-outline
-  (rectangle horizon-window-width horizon-window-height
-             "outline" "slate gray"))
+  (rectangle horizon-window-width horizon-window-height "outline" "slate gray"))
 
 ;airplane symbol
-(define horizon-wing
-  (rectangle 22 3 "solid" horizon-symbol-color))
+(define horizon-wing (rectangle 22 3 "solid" horizon-symbol-color))
 
-(define horizon-wing-tip
-  (rectangle 3 8 "solid" horizon-symbol-color))
+(define horizon-wing-tip (rectangle 3 8 "solid" horizon-symbol-color))
 
 (define horizon-aircraft
   (place-images
