@@ -436,18 +436,18 @@
          (make-posn 220 61))
    wheel-canvas))
 
-(: roll-within-turn (Number -> Number))
+(: angle-within-turn (Number -> Number))
 ;; Expresses the current turn without changing its direction.
-(define (roll-within-turn roll)
-  (local [(define turns (/ roll 360))]
-    (- roll (* 360 (if (< roll 0) (ceiling turns) (floor turns))))))
+(define (angle-within-turn angle)
+  (local [(define turns (/ angle 360))]
+    (- angle (* 360 (if (< angle 0) (ceiling turns) (floor turns))))))
 
 (: render-yoke (Number -> Image))
 ;; Rotates the yoke around its centre using the aircraft roll in degrees.
 ;; Positive roll turns clockwise (right); negative roll turns left.
 ;; Uses the existing artwork without modifying it or any aircraft state.
 (define (render-yoke roll)
-  (rotate (- (roll-within-turn roll)) wheel))
+  (rotate (- (angle-within-turn roll)) wheel))
 
 (check-expect (render-yoke 0) wheel)
 (check-expect (render-yoke 30) (rotate -30 wheel))
@@ -1093,7 +1093,7 @@
    (rectangle 90 20 "solid" "transparent")))
 
 ;horizon-landscape
-(define horizon-landscape
+(define horizon-ladder
   (place-images
    (list (rectangle 400 2 "solid" horizon-detail-color)
 
@@ -1135,33 +1135,45 @@
          (make-posn 170 248)
          (make-posn 230 248))
 
-   (above
-    (rectangle 400 200 "solid" horizon-sky-color)
-    (rectangle 400 200 "solid" horizon-ground-color))))
+   (rectangle 400 400 "solid" "transparent")))
+
+;; Extend the colours past the ladder so the window stays filled at vertical pitch.
+(define horizon-landscape
+  (overlay horizon-ladder
+           (above (rectangle 400 250 "solid" horizon-sky-color)
+                  (rectangle 400 250 "solid" horizon-ground-color))))
 
 ;; render-horizon : Number Number -> Image
 (: render-horizon (Number Number -> Image))
-;; Draws pitch and right bank in degrees around a fixed aircraft symbol.
-;; Pitch moves the landscape by 1.6 pixels/degree before bank rotation.
-;; The visible pitch movement stops at +/-60; the readout retains the value.
+;; Past vertical, the same view uses a reflected pitch and an extra half-turn
+;; of bank. Near vertical, the horizon is already outside the window.
 (define (render-horizon pitch roll)
-  (place-images
-   (list (text (string-append "PITCH " (display-number pitch)
-                              "°     ROLL " (display-number (roll-within-turn roll)) "°")
-               10 horizon-detail-color)
-         horizon-aircraft
-         horizon-window-outline
-         (place-image
-          (rotate (roll-within-turn roll)
-                  (place-image horizon-landscape
-                               200 (+ 200 (* 1.6 (limit-to -60 60 pitch)))
-                               (rectangle 400 400 "solid" "transparent")))
-          74 58 horizon-window))
-   (list (make-posn 85 158)
-         (make-posn 85 85)
-         (make-posn 85 85)
-         (make-posn 85 85))
-   horizon-base))
+  (local [(define pitch-in-turn (angle-within-turn pitch))
+          (define roll-in-turn (angle-within-turn roll))
+          (define signed-pitch (- pitch-in-turn (* 360 (round (/ pitch-in-turn 360)))))
+          (define past-vertical? (> (abs signed-pitch) 90))
+          (define horizon-pitch
+            (if past-vertical?
+                (- (if (< signed-pitch 0) -180 180) signed-pitch)
+                signed-pitch))
+          (define horizon-roll (if past-vertical? (+ roll-in-turn 180) roll-in-turn))]
+    (place-images
+     (list (text (string-append "PITCH " (display-number pitch-in-turn)
+                                "°     ROLL " (display-number roll-in-turn) "°")
+                 10 horizon-detail-color)
+           horizon-aircraft
+           horizon-window-outline
+           (place-image
+            (rotate horizon-roll
+                    (place-image horizon-landscape
+                                 200 (+ 200 (* 1.6 horizon-pitch))
+                                 (rectangle 400 400 "solid" "transparent")))
+            74 58 horizon-window))
+     (list (make-posn 85 158)
+           (make-posn 85 85)
+           (make-posn 85 85)
+           (make-posn 85 85))
+     horizon-base)))
 
 ;example: level flight
 (define horizon (render-horizon 0 0))
@@ -1285,6 +1297,22 @@
 (check-expect (crop 25 130 1 1 (render-horizon 0 180))
               (rectangle 1 1 "solid" horizon-sky-color))
 (check-expect (render-horizon 10 -450) (render-horizon 10 -90))
+(check-expect (crop 25 40 1 1 (render-horizon 90 30))
+              (rectangle 1 1 "solid" horizon-sky-color))
+(check-expect (crop 25 40 1 1 (render-horizon 180 0))
+              (rectangle 1 1 "solid" horizon-ground-color))
+(check-expect (crop 25 130 1 1 (render-horizon -180 0))
+              (rectangle 1 1 "solid" horizon-sky-color))
+(check-expect (crop 25 130 1 1 (render-horizon 270 30))
+              (rectangle 1 1 "solid" horizon-ground-color))
+(check-expect (crop 11 27 148 116 (render-horizon 90 0))
+              (crop 11 27 148 116 (render-horizon 91 0)))
+(check-expect (crop 11 27 148 116 (render-horizon 270 0))
+              (crop 11 27 148 116 (render-horizon 269 0)))
+(check-expect (crop 11 27 148 116 (render-horizon 150 35))
+              (crop 11 27 148 116 (render-horizon 30 215)))
+(check-expect (render-horizon 360 20) (render-horizon 0 20))
+(check-expect (render-horizon -370 20) (render-horizon -10 20))
 
 ;; Full-panel example verifies instrument placement and display scaling.
 (define EXPECTED-PREVIEW-LAYOUT

@@ -27,9 +27,7 @@
 (define CONTROL-AIRCRAFT
   (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 45))
 
-;; CONTROL LIMITS AND STEPS
-(define MIN-PITCH -90)
-(define MAX-PITCH 90)
+;; CONTROL STEPS
 (define PITCH-STEP 1)
 (define ROLL-STEP 2)
 (define THROTTLE-STEP 5)
@@ -39,13 +37,13 @@
 ;; so no termination argument is needed.
 
 (: set-pitch (Aircraft Number -> Aircraft))
-;; Sets nose angle in degrees, limited to [-90, 90], preserving all other fields.
+;; Sets pitch in degrees. A positive change pitches the nose up.
 (define (set-pitch plane pitch)
   (make-aircraft (aircraft-position plane)
                  (aircraft-altitude plane)
                  (aircraft-airspeed plane)
                  (aircraft-heading plane)
-                 (max MIN-PITCH (min MAX-PITCH pitch))
+                 pitch
                  (aircraft-roll plane)
                  (aircraft-vspeed plane)
                  (aircraft-throttle plane)))
@@ -101,11 +99,11 @@
  (set-pitch CONTROL-AIRCRAFT 10)
  (make-aircraft CONTROL-POSITION 2345 123 123 10 -12 -4 45))
 (check-expect
- (set-pitch CONTROL-AIRCRAFT 95)
- (make-aircraft CONTROL-POSITION 2345 123 123 90 -12 -4 45))
+ (set-pitch CONTROL-AIRCRAFT 135)
+ (make-aircraft CONTROL-POSITION 2345 123 123 135 -12 -4 45))
 (check-expect
- (set-pitch CONTROL-AIRCRAFT -95)
- (make-aircraft CONTROL-POSITION 2345 123 123 -90 -12 -4 45))
+ (set-pitch CONTROL-AIRCRAFT -135)
+ (make-aircraft CONTROL-POSITION 2345 123 123 -135 -12 -4 45))
 (check-expect
  (set-roll CONTROL-AIRCRAFT 20)
  (make-aircraft CONTROL-POSITION 2345 123 123 7 20 -4 45))
@@ -154,13 +152,13 @@
  (make-aircraft CONTROL-POSITION 2345 123 123 0 0 -4 45))
 (check-expect (handle-key CONTROL-AIRCRAFT "x") CONTROL-AIRCRAFT)
 
-;; Pitch and throttle respect their limits. Roll continues across a full turn.
+;; Pitch and roll continue across a full turn. Throttle respects its limits.
 (check-expect
- (handle-key (set-pitch CONTROL-AIRCRAFT 90) "up")
- (make-aircraft CONTROL-POSITION 2345 123 123 90 -12 -4 45))
+ (handle-key (set-pitch CONTROL-AIRCRAFT 360) "up")
+ (make-aircraft CONTROL-POSITION 2345 123 123 361 -12 -4 45))
 (check-expect
- (handle-key (set-pitch CONTROL-AIRCRAFT -90) "down")
- (make-aircraft CONTROL-POSITION 2345 123 123 -90 -12 -4 45))
+ (handle-key (set-pitch CONTROL-AIRCRAFT -360) "down")
+ (make-aircraft CONTROL-POSITION 2345 123 123 -361 -12 -4 45))
 (check-expect
  (handle-key (set-roll CONTROL-AIRCRAFT -360) "left")
  (make-aircraft CONTROL-POSITION 2345 123 123 7 -362 -4 45))

@@ -145,8 +145,7 @@
   (local [(define plane (flight-view-aircraft flight))
           (define position (aircraft-position plane))
           (define zoom (altitude->zoom (aircraft-altitude plane)))
-          (define location (position->tile-location position MAP-ORIGIN zoom))
-          (define key (tile-location-key location))
+          (define key (position->tile-url position MAP-ORIGIN zoom))
           (define previous (flight-view-map-request flight))
           (define request
             (if (or (false? previous)
@@ -168,7 +167,7 @@
                       (flight-view-grounded? flight) request
                       (if (false? tile)
                           map-area
-                          (render-map tile (tile-location-x location) (tile-location-y location))))))
+                          (render-map tile)))))
 
 (: draw-flight (FlightView -> Image))
 ;; Renders the current aircraft's instruments in the fullscreen viewport.

@@ -33,14 +33,14 @@
 (define (mps-to-feet-per-minute speed)
   (* 60 (metres-to-feet speed)))
 
-(define MAP-TILE-SIZE (image-width map-area))
-(define MAP-MARKER (overlay (circle 4 "solid" "navy") (circle 6 "solid" "white")))
-
-(: render-map (Image Number Number -> Image))
-;; x and y are fractions measured from the top-left corner of the tile.
-(define (render-map tile x y)
-  (place-image MAP-MARKER (* x MAP-TILE-SIZE) (* y MAP-TILE-SIZE)
-               (scale (/ MAP-TILE-SIZE (image-width tile)) tile)))
+(: render-map (Image -> Image))
+;; Scales the tile to the cockpit's square map area.
+(define (render-map tile)
+  (local [(define width (image-width tile))]
+    ;; bitmap/url can return a 1-pixel placeholder after a failed download.
+    (if (<= width 1)
+        map-area
+        (scale (/ (image-width map-area) width) tile))))
 
 (: render-cockpit (Aircraft Image -> Image))
 ;; Aircraft, Position, Degree and Throttle are defined and exemplified in model.rkt.

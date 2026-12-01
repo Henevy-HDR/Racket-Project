@@ -204,16 +204,20 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 (: calculate-angle-of-attack (Number Number -> Number))
 ;; Computes angle of attack from pitch and flight-path angles.
-;; Both inputs and output are in radians.
+;; Both inputs and output are in radians. Full rotations preserve the angle.
 
 (define-header (calculate-angle-of-attack 0.2 0.1) 0.1)
 (define-template (calculate-angle-of-attack pitch flight-path)
-  (...pitch...flight-path...))
+  (...pitch...flight-path...pi...round...))
 
 (define (calculate-angle-of-attack pitch flight-path)
-  (- pitch flight-path))
+  (local [(define difference (- pitch flight-path))
+          (define turn (* 2 pi))]
+    (- difference (* turn (round (/ difference turn))))))
 
 (check-within (calculate-angle-of-attack 0.2 0.1) 0.1 0.001)
+(check-within (calculate-angle-of-attack (+ (* 2 pi) 0.2) 0.1) 0.1 0.001)
+(check-within (calculate-angle-of-attack (- 0.2 (* 2 pi)) 0.1) 0.1 0.001)
 
 (: stalled? (Airframe Number -> Boolean))
 ;; Tests whether the absolute angle of attack reaches the stall angle
