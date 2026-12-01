@@ -3,8 +3,8 @@
 #reader(lib "htdp-intermediate-lambda-reader.ss" "lang")((modname cockpit-instruments) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #f #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ; Filename: cockpit-instruments.rkt
-; Date: 12 Nov
-; Author: Leonida Ilijoska
+; Date: 1.12.2026
+; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: graphical representation of the instruments and the cockpit.
 ;          Fixed artwork and functions drawing instruments from live values.
 
