@@ -59,10 +59,6 @@
 (define (initial-aircraft plane-type)
   INITIAL-CONDITION)
 
-(check-expect (initial-aircraft BOEING-737)
-              (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
-(check-expect (initial-aircraft CESSNA-172) INITIAL-CONDITION)
-
 ;; DT : Number
 ;; Advances 1/30 second of simulated flight per tick, requesting 30 ticks/second.
 (define DT (/ 1 30))
@@ -83,25 +79,6 @@
 ;; Reports whether the aircraft is at or below flat ground level.
 (define (ground-reached? plane)
   (<= (aircraft-altitude plane) 0))
-
-
-;; EXECUTABLE INPUT/OUTPUT EXAMPLES
-(define FREEFALL-EXAMPLE
-  (make-aircraft INITIAL-POSITION 1000 0 0 0 0 0 0))
-  
-;; From rest with no thrust or lift, one tick applies gravitational acceleration.
-(check-within
- (update-world BOEING-737 FREEFALL-EXAMPLE)
- (make-aircraft INITIAL-POSITION
-                (- 1000 (* 9.80665 DT DT))
-                (* 9.80665 DT)
-                0 0 0 (- (* 9.80665 DT)) 0)
- 0.000001)
-(check-expect (ground-reached? FREEFALL-EXAMPLE) #false)
-(check-expect (ground-reached? INITIAL-CONDITION) #true)
-(check-expect
- (ground-reached? (make-aircraft INITIAL-POSITION -1 0 0 0 0 0 0))
- #true)
 
 ;; START SIMULATOR
 (: initial-flight-view (Airframe Integer Integer -> FlightView))
@@ -181,24 +158,6 @@
 (define (flight-ended? flight)
   (and (not (flight-view-grounded? flight))
        (ground-reached? (flight-view-aircraft flight))))
-
-(define PARKED-VIEW (initial-flight-view CESSNA-172 960 540))
-(define ROTATION-VIEW
-  (make-flight-view (make-aircraft INITIAL-POSITION 0 42 0 8 0 0 100)
-                    CESSNA-172 960 540 #true #false map-area))
-(check-expect (flight-ended? (advance-flight PARKED-VIEW)) #false)
-(check-expect (flight-view-aircraft (control-flight PARKED-VIEW "right")) INITIAL-CONDITION)
-(check-expect (aircraft-pitch (flight-view-aircraft (control-flight PARKED-VIEW "down"))) -1)
-(check-expect
- (aircraft-pitch
-  (flight-view-aircraft
-   (foldl (lambda (key flight) (control-flight flight key))
-          PARKED-VIEW
-          (build-list 13 (lambda (index) "up")))))
- 13)
-(check-expect (flight-view-grounded? (advance-flight ROTATION-VIEW)) #false)
-(check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false #false map-area))
-              #true)
 
 (: advance-flight-scene (FlightScene -> FlightScene))
 ;; Steps the flight or crash animation. Ground contact freezes the last

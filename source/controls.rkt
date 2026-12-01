@@ -22,11 +22,6 @@
 ;; KeyEvent is supplied by universe; other inputs and outputs are built-in types.
 ;; Existing structs are imported rather than redeclared as incompatible types.
 
-;; Examples of each structured input type; nonzero fields expose accidental edits.
-(define CONTROL-POSITION (make-Position 12 -34 123))
-(define CONTROL-AIRCRAFT
-  (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 45))
-
 ;; CONTROL STEPS
 (define PITCH-STEP 1)
 (define ROLL-STEP 2)
@@ -92,84 +87,5 @@
     [(key=? key " ") (set-roll (set-pitch plane 0) 0)]
     [else plane]))
 
-
-;; EXECUTABLE INPUT/OUTPUT EXAMPLES
-;; Full Aircraft comparisons verify that fields outside each control are preserved.
-(check-expect
- (set-pitch CONTROL-AIRCRAFT 10)
- (make-aircraft CONTROL-POSITION 2345 123 123 10 -12 -4 45))
-(check-expect
- (set-pitch CONTROL-AIRCRAFT 135)
- (make-aircraft CONTROL-POSITION 2345 123 123 135 -12 -4 45))
-(check-expect
- (set-pitch CONTROL-AIRCRAFT -135)
- (make-aircraft CONTROL-POSITION 2345 123 123 -135 -12 -4 45))
-(check-expect
- (set-roll CONTROL-AIRCRAFT 20)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 20 -4 45))
-(check-expect
- (set-roll CONTROL-AIRCRAFT 135)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 135 -4 45))
-(check-expect
- (set-roll CONTROL-AIRCRAFT -135)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -135 -4 45))
-(check-expect
- (set-throttle CONTROL-AIRCRAFT 75)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 75))
-(check-expect
- (set-throttle CONTROL-AIRCRAFT 105)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 100))
-(check-expect
- (set-throttle CONTROL-AIRCRAFT -5)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 0))
-
-(check-expect
- (handle-key CONTROL-AIRCRAFT "up")
- (make-aircraft CONTROL-POSITION 2345 123 123 8 -12 -4 45))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "down")
- (make-aircraft CONTROL-POSITION 2345 123 123 6 -12 -4 45))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "left")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -14 -4 45))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "right")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -10 -4 45))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "w")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 50))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "s")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 40))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "W")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 50))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "S")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 40))
-(check-expect
- (handle-key CONTROL-AIRCRAFT " ")
- (make-aircraft CONTROL-POSITION 2345 123 123 0 0 -4 45))
-(check-expect (handle-key CONTROL-AIRCRAFT "x") CONTROL-AIRCRAFT)
-
-;; Pitch and roll continue across a full turn. Throttle respects its limits.
-(check-expect
- (handle-key (set-pitch CONTROL-AIRCRAFT 360) "up")
- (make-aircraft CONTROL-POSITION 2345 123 123 361 -12 -4 45))
-(check-expect
- (handle-key (set-pitch CONTROL-AIRCRAFT -360) "down")
- (make-aircraft CONTROL-POSITION 2345 123 123 -361 -12 -4 45))
-(check-expect
- (handle-key (set-roll CONTROL-AIRCRAFT -360) "left")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -362 -4 45))
-(check-expect
- (handle-key (set-roll CONTROL-AIRCRAFT 360) "right")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 362 -4 45))
-(check-expect
- (handle-key (set-throttle CONTROL-AIRCRAFT 100) "w")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 100))
-(check-expect
- (handle-key (set-throttle CONTROL-AIRCRAFT 0) "s")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 0))
 
 (provide set-pitch set-roll set-throttle handle-key)

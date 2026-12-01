@@ -163,15 +163,4 @@
           (overlay (rectangle width height "solid" (make-color 0 0 0 dark))
                    (paint-flames tick blasts))))))
 
-(define CRASH-EXAMPLE (make-crash AIRCRAFT-LEVEL (rectangle 320 180 "solid" "gray") 1000 0))
-(define GAME-OVER-EXAMPLE
-  (make-crash (crash-aircraft CRASH-EXAMPLE) (crash-cockpit CRASH-EXAMPLE)
-              (crash-started-at CRASH-EXAMPLE) GAME-OVER-TICK))
-
-(check-expect (crash-tick (advance-crash CRASH-EXAMPLE 2400)) 42)
-(check-expect (advance-crash CRASH-EXAMPLE 5500) GAME-OVER-EXAMPLE)
-(check-expect (advance-crash GAME-OVER-EXAMPLE 7000) GAME-OVER-EXAMPLE)
-(check-expect (image-width (draw-crash CRASH-EXAMPLE)) 320)
-(check-expect (image-height (draw-crash GAME-OVER-EXAMPLE)) 180)
-
 (provide Crash make-crash crash? crash-aircraft advance-crash draw-crash)

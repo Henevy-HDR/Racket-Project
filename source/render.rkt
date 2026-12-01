@@ -66,29 +66,6 @@
     (place-image (scale size cockpit) (/ width 2) (/ height 2)
                  (rectangle width height "solid" (make-color 17 21 25)))))
 
-;; Executable input/output examples for each top-level function.
-(check-within (metres-to-feet 0) 0 0.000001)
-(check-within (metres-to-feet 0.3048) 1 0.000001)
-(check-within (metres-to-feet -0.3048) -1 0.000001)
-(check-within (mps-to-knots 0) 0 0.000001)
-(check-within (mps-to-knots (/ 1852 3600)) 1 0.000001)
-(check-within (mps-to-feet-per-minute 0) 0 0.000001)
-(check-within (mps-to-feet-per-minute 0.3048) 60 0.000001)
-(check-within (mps-to-feet-per-minute -0.3048) -60 0.000001)
-
-;; Expected cockpit for a concrete aircraft with independently specified units.
-(define AIRCRAFT-DISPLAY-EXAMPLE
-  (make-aircraft POSITION-EAST 3048 (/ 463 9) 90 5 15 (/ 127 25) 75))
-(define EXPECTED-COCKPIT-EXAMPLE
-  (compose-cockpit (render-yoke 15) (render-throttle 75) (render-compass 90)
-                   (render-altimeter 10000) (render-airspeed 100)
-                   (render-vspeed 1000) (render-horizon 5 15) map-area))
-(check-expect (render-cockpit AIRCRAFT-DISPLAY-EXAMPLE map-area)
-              EXPECTED-COCKPIT-EXAMPLE)
-(check-expect (image-width (render-cockpit AIRCRAFT-LEVEL map-area)) 960)
-(check-expect (image-height (render-cockpit AIRCRAFT-CLIMBING map-area)) 540)
-(check-expect (image-width (render-cockpit-to-fit AIRCRAFT-LEVEL 1920 1080 map-area)) 1920)
-(check-expect (image-height (render-cockpit-to-fit AIRCRAFT-LEVEL 1440 900 map-area)) 900)
 
 ;; These functions are non-recursive; no termination arguments are needed.
 

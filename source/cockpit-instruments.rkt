@@ -449,13 +449,6 @@
 (define (render-yoke roll)
   (rotate (- (angle-within-turn roll)) wheel))
 
-(check-expect (render-yoke 0) wheel)
-(check-expect (render-yoke 30) (rotate -30 wheel))
-(check-expect (render-yoke -30) (rotate 30 wheel))
-(check-expect (render-yoke 135) (rotate -135 wheel))
-(check-expect (render-yoke 390) (render-yoke 30))
-
-
 
 ;; @THROTTLE
 
@@ -1222,110 +1215,6 @@
 (define COCKPIT-PREVIEW
   (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon map-area))
 
-;; @EXECUTABLE INPUT/OUTPUT EXAMPLES
-;; Expected images use concrete positions, angles and text rather than calling
-;; the function under test to construct its own expected result.
-
-(check-expect (display-number 12.4) "12")
-(check-expect (display-number 12.6) "13")
-(check-expect (display-number -12.6) "-13")
-(check-expect (limit-to 0 100 -5) 0)
-(check-expect (limit-to 0 100 50) 50)
-(check-expect (limit-to 0 100 105) 100)
-(check-expect (heading-text 0) "000°")
-(check-expect (heading-text 45) "045°")
-(check-expect (heading-text 270) "270°")
-(check-expect (heading-text 359.6) "000°")
-(check-expect (heading-text -90) "270°")
-
-(define EXPECTED-IDLE-THROTTLE
-  (place-images
-   (list throttle-handle (text "0%" 12 throttle-detail-color))
-   (list (make-posn 80 185) (make-posn 60 205))
-   throttle-base))
-(check-expect (render-throttle 0) EXPECTED-IDLE-THROTTLE)
-
-(define EXPECTED-EAST-COMPASS
-  (place-images
-   (list compass-hub (rotate -90 compass-needle)
-         (text "090°" 12 compass-detail-color))
-   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
-   compass-base))
-(check-expect (render-compass 90) EXPECTED-EAST-COMPASS)
-
-;; At 10,000 feet the needle returns to zero; the readout retains the altitude.
-(define EXPECTED-TEN-THOUSAND-FEET
-  (place-images
-   (list altimeter-hub altimeter-needle
-         (text "10000 FT" 10 altimeter-detail-color))
-   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
-   altimeter-base))
-(check-expect (render-altimeter 10000) EXPECTED-TEN-THOUSAND-FEET)
-
-;; An overspeed needle stops at 400 knots, while its readout shows 500 knots.
-(define EXPECTED-OVERSPEED
-  (place-images
-   (list airspeed-hub (rotate -135 airspeed-needle)
-         (text "500 KT" 10 airspeed-detail-color))
-   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
-   airspeed-base))
-(check-expect (render-airspeed 500) EXPECTED-OVERSPEED)
-
-;; A descent beyond the scale stops the needle at -2,000 feet/minute.
-(define EXPECTED-FAST-DESCENT
-  (place-images
-   (list vertical-speed-hub (rotate 240 vertical-speed-needle)
-         (text "-3000 FT/MIN" 8 vertical-speed-detail-color))
-   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
-   vertical-speed-base))
-(check-expect (render-vspeed -3000) EXPECTED-FAST-DESCENT)
-
-;; Nose-up 10 degrees moves the landscape down 16 pixels in level bank.
-(define EXPECTED-NOSE-UP-HORIZON
-  (place-images
-   (list (text "PITCH 10°     ROLL 0°" 10 horizon-detail-color)
-         horizon-aircraft horizon-window-outline
-         (place-image horizon-landscape 74 74 horizon-window))
-   (list (make-posn 85 158) (make-posn 85 85)
-         (make-posn 85 85) (make-posn 85 85))
-   horizon-base))
-(check-expect (render-horizon 10 0) EXPECTED-NOSE-UP-HORIZON)
-
-;; An inverted aircraft sees ground above the horizon and sky below it.
-(check-expect (crop 25 40 1 1 (render-horizon 0 180))
-              (rectangle 1 1 "solid" horizon-ground-color))
-(check-expect (crop 25 130 1 1 (render-horizon 0 180))
-              (rectangle 1 1 "solid" horizon-sky-color))
-(check-expect (render-horizon 10 -450) (render-horizon 10 -90))
-(check-expect (crop 25 40 1 1 (render-horizon 90 30))
-              (rectangle 1 1 "solid" horizon-sky-color))
-(check-expect (crop 25 40 1 1 (render-horizon 180 0))
-              (rectangle 1 1 "solid" horizon-ground-color))
-(check-expect (crop 25 130 1 1 (render-horizon -180 0))
-              (rectangle 1 1 "solid" horizon-sky-color))
-(check-expect (crop 25 130 1 1 (render-horizon 270 30))
-              (rectangle 1 1 "solid" horizon-ground-color))
-(check-expect (crop 11 27 148 116 (render-horizon 90 0))
-              (crop 11 27 148 116 (render-horizon 91 0)))
-(check-expect (crop 11 27 148 116 (render-horizon 270 0))
-              (crop 11 27 148 116 (render-horizon 269 0)))
-(check-expect (crop 11 27 148 116 (render-horizon 150 35))
-              (crop 11 27 148 116 (render-horizon 30 215)))
-(check-expect (render-horizon 360 20) (render-horizon 0 20))
-(check-expect (render-horizon -370 20) (render-horizon -10 20))
-
-;; Full-panel example verifies instrument placement and display scaling.
-(define EXPECTED-PREVIEW-LAYOUT
-  (place-images
-   (list WHEEL THROTTLE COMPASS ALTIMETER AIRSPEED VERTICAL-SPEED HORIZON
-         map-area cockpit)
-   (list (make-posn 480 490) (make-posn 290 440) (make-posn 650 450)
-         (make-posn 320 290) (make-posn 650 290) (make-posn 205 290)
-         (make-posn 480 290) (make-posn 835 415) (make-posn 480 270))
-      day-canvas))
-(check-expect
- (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon map-area)
- EXPECTED-PREVIEW-LAYOUT)
 
 ;; Every function above is non-recursive; no termination arguments are needed.
 

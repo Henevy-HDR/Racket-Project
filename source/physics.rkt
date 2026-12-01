@@ -103,17 +103,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define (calculate-thrust plane-type throttle)
   (* (airframe-max-thrust plane-type) (/ throttle 100)))
 
-(check-within (calculate-thrust BOEING-737 0) 0 0.001)
-(check-within (calculate-thrust BOEING-737 50)
-              (/ (airframe-max-thrust BOEING-737) 2) 0.001)
-(check-within (calculate-thrust BOEING-737 100)
-              (airframe-max-thrust BOEING-737) 0.001)
-(check-within (calculate-thrust CESSNA-172 100)
-              (airframe-max-thrust CESSNA-172) 0.001)
-(check-expect (> (calculate-thrust BOEING-737 100)
-                 (calculate-thrust CESSNA-172 100))
-              #true)
-
 ; b. Drag Calculations
 
 (: calculate-drag (Airframe Airspeed -> Number))
@@ -128,17 +117,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
   (* 0.5 AIR-DENSITY (airframe-drag-coefficient plane-type)
      (airframe-wing-area plane-type) (sqr airspeed)))
 
-(check-within (calculate-drag BOEING-737 0) 0 0.001)
-(check-within (calculate-drag BOEING-737 10)
-              (* 1/2 AIR-DENSITY (airframe-drag-coefficient BOEING-737)
-                 (airframe-wing-area BOEING-737) 100)
-              0.001)
-(check-within (calculate-drag BOEING-737 20)
-              (* 4 (calculate-drag BOEING-737 10)) 0.001)
-(check-expect (< (calculate-drag CESSNA-172 50)
-                 (calculate-drag BOEING-737 50))
-              #true)
-
 (: calculate-induced-drag (Airframe Airspeed Number -> Number))
 ;; Computes induced drag of a plane type from airspeed and lift coefficient.
 
@@ -150,13 +128,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
   (* 0.5 AIR-DENSITY (airframe-wing-area plane-type) (sqr airspeed)
      (airframe-induced-drag-factor plane-type) (sqr lift-coefficient)))
 
-(check-within (calculate-induced-drag BOEING-737 0 0.5) 0 0.001)
-(check-within (calculate-induced-drag BOEING-737 10 0) 0 0.001)
-(check-within (calculate-induced-drag BOEING-737 20 0.5)
-              (* 4 (calculate-induced-drag BOEING-737 10 0.5)) 0.001)
-(check-within (calculate-induced-drag SR-71 10 0.5)
-              (* 0.5 AIR-DENSITY 167 100 0.23 0.25) 0.001)
-
 (: calculate-total-drag (Airframe Airspeed Number -> Number))
 ;; Adds zero-lift drag and induced drag of a plane type in newtons.
 
@@ -167,14 +138,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define (calculate-total-drag plane-type airspeed lift-coefficient)
   (+ (calculate-drag plane-type airspeed)
      (calculate-induced-drag plane-type airspeed lift-coefficient)))
-
-(check-within (calculate-total-drag BOEING-737 0 0.5) 0 0.001)
-(check-within (calculate-total-drag BOEING-737 10 0)
-              (calculate-drag BOEING-737 10) 0.001)
-(check-within (calculate-total-drag CESSNA-172 30 0.4)
-              (+ (calculate-drag CESSNA-172 30)
-                 (calculate-induced-drag CESSNA-172 30 0.4))
-              0.001)
 
 ; c. Lift Calculations
 
@@ -188,17 +151,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define (calculate-lift plane-type airspeed lift-coefficient)
   (* 0.5 AIR-DENSITY (sqr airspeed)
      lift-coefficient (airframe-wing-area plane-type)))
-
-(check-within (calculate-lift BOEING-737 0 0.5) 0 0.001)
-(check-within (calculate-lift BOEING-737 10 0.5)
-              (* 1/2 AIR-DENSITY (airframe-wing-area BOEING-737) 100 0.5)
-              0.001)
-(check-within (calculate-lift BOEING-737 20 0.5)
-              (* 4 (calculate-lift BOEING-737 10 0.5)) 0.001)
-(check-within (calculate-lift BOEING-737 10 0) 0 0.001)
-(check-expect (< (calculate-lift CESSNA-172 10 0.5)
-                 (calculate-lift BOEING-737 10 0.5))
-              #true)
 
 ; d. Lift Coefficient Calculations
 
@@ -215,10 +167,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
           (define turn (* 2 pi))]
     (- difference (* turn (round (/ difference turn))))))
 
-(check-within (calculate-angle-of-attack 0.2 0.1) 0.1 0.001)
-(check-within (calculate-angle-of-attack (+ (* 2 pi) 0.2) 0.1) 0.1 0.001)
-(check-within (calculate-angle-of-attack (- 0.2 (* 2 pi)) 0.1) 0.1 0.001)
-
 (: stalled? (Airframe Number -> Boolean))
 ;; Tests whether the absolute angle of attack reaches the stall angle
 ;; of a plane type.
@@ -229,13 +177,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 (define (stalled? plane-type aoa)
   (>= (abs aoa) (airframe-critical-aoa plane-type)))
-
-(check-expect (stalled? BOEING-737 0) #false)
-(check-expect (stalled? BOEING-737 (airframe-critical-aoa BOEING-737)) #true)
-(check-expect (stalled? BOEING-737 (- (airframe-critical-aoa BOEING-737))) #true)
-;; 17 degrees stalls the Boeing 737 (15) but not the SR-71 (18).
-(check-expect (stalled? BOEING-737 (/ (* 17 pi) 180)) #true)
-(check-expect (stalled? SR-71 (/ (* 17 pi) 180)) #false)
 
 (: calculate-lift-coefficient (Airframe Number -> Number))
 ;; Approximates the lift coefficient of a plane type from angle of attack
@@ -260,18 +201,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
                           STALL-FADE-WIDTH))))
         (+ zero-lift (* slope aoa)))))
 
-(check-within (calculate-lift-coefficient BOEING-737 0)
-              (airframe-zero-aoa-lift BOEING-737) 0.001)
-(check-within (calculate-lift-coefficient BOEING-737 0.1)
-              (+ (airframe-zero-aoa-lift BOEING-737)
-                 (* (airframe-lift-slope BOEING-737) 0.1))
-              0.001)
-(check-within (calculate-lift-coefficient
-               BOEING-737 (+ (airframe-critical-aoa BOEING-737) STALL-FADE-WIDTH))
-              0 0.001)
-(check-within (calculate-lift-coefficient CESSNA-172 0)
-              (airframe-zero-aoa-lift CESSNA-172) 0.001)
-
 
 ; 4. MOTION CALCULATIONS
 
@@ -287,9 +216,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define (degrees-to-radians degrees)
   (* degrees (/ pi 180)))
 
-(check-within (degrees-to-radians 180) pi 0.001)
-(check-within (degrees-to-radians 90) (/ pi 2) 0.001)
-
 (: radians-to-degrees (Number -> Number))
 ;; Converts an angle in radians to degrees.
 
@@ -300,8 +226,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define (radians-to-degrees radians)
   (* radians (/ 180 pi)))
 
-(check-within (radians-to-degrees pi) 180 0.001)
-
 (: normalize-heading (Number -> Number))
 ;; Normalizes heading in degrees to [0, 360).
 
@@ -311,10 +235,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 (define (normalize-heading heading)
   (- heading (* 360 (floor (/ heading 360)))))
-
-(check-within (normalize-heading 370) 10 0.001)
-(check-within (normalize-heading -90) 270 0.001)
-(check-within (normalize-heading 360) 0 0.001)
 
 ; b. Velocity Calculations
 
@@ -329,10 +249,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define (calculate-horizontal-speed airspeed vspeed)
   (sqrt (max 0 (- (sqr airspeed) (sqr vspeed)))))
 
-(check-within (calculate-horizontal-speed 5 3) 4 0.001)
-(check-within (calculate-horizontal-speed 10 0) 10 0.001)
-(check-within (calculate-horizontal-speed 5 5) 0 0.001)
-
 (: calculate-flight-path-angle (Airspeed Number -> Number))
 ;; Computes flight-path angle in radians from airspeed and vspeed.
 ;; Returns zero when airspeed is zero.
@@ -346,10 +262,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
       0
       (asin (max -1 (min 1 (/ vspeed airspeed))))))
 
-(check-within (calculate-flight-path-angle 10 0) 0 0.001)
-(check-within (calculate-flight-path-angle 10 10) (/ pi 2) 0.001)
-(check-within (calculate-flight-path-angle 10 -10) (- (/ pi 2)) 0.001)
-
 (: calculate-acceleration (Airframe Number Number -> Number))
 ;; Computes the acceleration of a plane type from a forward and an
 ;; opposing force. Returns acceleration in m/s2.
@@ -361,14 +273,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 (define (calculate-acceleration plane-type forward opposing)
   (/ (- forward opposing) (airframe-mass plane-type)))
-
-(check-within (calculate-acceleration BOEING-737 100000 0)
-              (/ 100000 (airframe-mass BOEING-737)) 0.001)
-(check-within (calculate-acceleration BOEING-737 100000 100000) 0 0.001)
-(check-within (calculate-acceleration BOEING-737 50000 100000)
-              (/ -50000 (airframe-mass BOEING-737)) 0.001)
-;; The same force accelerates a lighter plane more.
-(check-within (calculate-acceleration CESSNA-172 1111 0) 1 0.001)
 
 (: calculate-horizontal-acceleration
    (Airframe Number Number Number Number Number Number -> Number))
@@ -389,12 +293,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
    (* thrust (cos pitch))
    (+ (* drag (cos flight-path))
       (* lift (cos roll) (sin flight-path)))))
-
-(check-within (calculate-horizontal-acceleration BOEING-737 100000 50000 0 0 0 0)
-              (/ 50000 (airframe-mass BOEING-737)) 0.001)
-(check-within (calculate-horizontal-acceleration BOEING-737 0 0 0 0 0 0) 0 0.001)
-(check-within (calculate-horizontal-acceleration CESSNA-172 2222 1111 0 0 0 0)
-              1 0.001)
 
 (: calculate-vertical-acceleration
    (Airframe Number Number Number Number Number Number -> Number))
@@ -418,16 +316,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
       (* drag (sin flight-path)))
      GRAVITY))
 
-(check-within (calculate-vertical-acceleration BOEING-737 0 0 0 0 0 0)
-              (- GRAVITY) 0.001)
-(check-within (calculate-vertical-acceleration
-               BOEING-737 0 0 (* (airframe-mass BOEING-737) GRAVITY) 0 0 0)
-              0 0.001)
-;; Lift equal to weight holds level flight for any plane type.
-(check-within (calculate-vertical-acceleration
-               SR-71 0 0 (* (airframe-mass SR-71) GRAVITY) 0 0 0)
-              0 0.001)
-
 (: calculate-turn-rate (Airframe Number Number Number -> Number))
 ;; Computes heading change in radians/s of a plane type from horizontal
 ;; speed, lift and roll (radians). Turns are suspended near zero speed.
@@ -442,14 +330,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
       (/ (* lift (sin roll))
          (* (airframe-mass plane-type) horizontal-speed))))
 
-(check-within (calculate-turn-rate BOEING-737 100 100000 0) 0 0.001)
-(check-expect (> (calculate-turn-rate BOEING-737 100 100000 0.2) 0) #true)
-(check-within (calculate-turn-rate BOEING-737 0 100000 0.2) 0 0.001)
-;; The same lift turns a lighter plane faster.
-(check-expect (> (calculate-turn-rate CESSNA-172 100 100000 0.2)
-                 (calculate-turn-rate BOEING-737 100 100000 0.2))
-              #true)
-
 ; c. State Update Calculations
 
 (: update-airspeed (Airspeed Number Number -> Airspeed))
@@ -463,10 +343,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define (update-airspeed speed acceleration dt)
   (max 0 (+ speed (* acceleration dt))))
 
-(check-within (update-airspeed 50 2 0.5) 51 0.001)
-(check-within (update-airspeed 50 -4 0.5) 48 0.001)
-(check-within (update-airspeed 2 -5 1) 0 0.001)
-
 (: update-vertical-speed (Number Number Number -> Number))
 ;; Advances vertical speed with vertical acceleration and time.
 
@@ -476,10 +352,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 (define (update-vertical-speed vspeed acceleration dt)
   (+ vspeed (* acceleration dt)))
-
-(check-within (update-vertical-speed 5 -2 1) 3 0.001)
-(check-within (update-vertical-speed 0 (- GRAVITY) 1)
-              (- GRAVITY) 0.001)
 
 (: update-altitude (Number Number Number -> Number))
 ;; Advances altitude from vertical speed and elapsed time.
@@ -492,9 +364,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define (update-altitude altitude vspeed dt)
   (+ altitude (* vspeed dt)))
 
-(check-within (update-altitude 100 5 2) 110 0.001)
-(check-within (update-altitude 100 -5 2) 90 0.001)
-
 (: update-heading (Number Number Number -> Number))
 ;; Advances heading (degrees) using turn rate (radians/s) and time.
 
@@ -504,9 +373,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 (define (update-heading heading turn-rate dt)
   (normalize-heading (+ heading (* (radians-to-degrees turn-rate) dt))))
-
-(check-within (update-heading 350 (/ pi 18) 2) 10 0.001)
-(check-within (update-heading 30 0 1) 30 0.001)
 
 (: update-position (Position Number Number Number -> Position))
 ;; Updates local X (east) and Y (north) position in metres.
@@ -525,18 +391,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
    (+ (Position-y position)
       (* horizontal-speed (cos (degrees-to-radians heading)) dt))
    heading))
-
-(check-within (Position-x (update-position (make-Position 0 0 0) 10 0 1))
-              0 0.001)
-(check-within (Position-y (update-position (make-Position 0 0 0) 10 0 1))
-              10 0.001)
-(check-within (Position-x (update-position (make-Position 0 0 0) 10 90 1))
-              10 0.001)
-(check-within (Position-y (update-position (make-Position 0 0 0) 10 90 1))
-              0 0.001)
-(check-expect
- (Position-heading (update-position (make-Position 0 0 0) 10 90 1))
- 90)
 
 
 ; 5. AIRCRAFT PHYSICS STEP
@@ -601,42 +455,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
   )
 )
 
-(check-within (aircraft-airspeed
-               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
-              (aircraft-airspeed INITIAL-AIRCRAFT) 0.001)
-(check-within (aircraft-altitude
-               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
-              (aircraft-altitude INITIAL-AIRCRAFT) 0.001)
-(check-within (aircraft-heading
-               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
-              (aircraft-heading INITIAL-AIRCRAFT) 0.001)
-(check-expect (aircraft-pitch (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
-              (aircraft-pitch INITIAL-AIRCRAFT))
-(check-expect (aircraft-roll (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
-              (aircraft-roll INITIAL-AIRCRAFT))
-(check-expect (aircraft-throttle (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
-              (aircraft-throttle INITIAL-AIRCRAFT))
-(check-expect (> (Position-y (aircraft-position
-                         (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))) 0)
-              #true)
-(check-expect
- (< (aircraft-vspeed
-     (step-aircraft
-      BOEING-737
-      (make-aircraft (make-Position 0 0 0) 1000 0 0 0 0 0 0) 0.1)) 0)
- #true)
-(check-expect
- (> (aircraft-heading
-     (step-aircraft
-      BOEING-737
-      (make-aircraft (make-Position 0 0 0) 1000 140 0 0 20 0 50) 0.1)) 0)
- #true)
-;; Different plane types produce different motion from the same state.
-(check-expect
- (= (aircraft-airspeed (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
-    (aircraft-airspeed (step-aircraft SR-71 INITIAL-AIRCRAFT 0.1)))
- #false)
-
 (: step-ground-aircraft (Airframe Aircraft Number -> Aircraft))
 ;; Steps a level-wing aircraft from altitude and vertical speed zero. Keeps
 ;; the airborne result if it lifts off, or keeps only its horizontal motion.
@@ -653,18 +471,6 @@ This module performs ONLY physics calculations -- it should stay this way btw.
                        (aircraft-roll next)
                        0
                        (aircraft-throttle next)))))
-
-(define PARKED-CESSNA
-  (make-aircraft (make-Position 0 0 0) 0 0 0 0 0 0 0))
-(define LIFTOFF-CESSNA
-  (make-aircraft (make-Position 0 0 0) 0 42 0 8 0 0 100))
-(check-within (step-ground-aircraft CESSNA-172 PARKED-CESSNA 1/30)
-              PARKED-CESSNA 0.000001)
-(check-expect (> (aircraft-altitude (step-ground-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30)) 0)
-              #true)
-(check-within (step-ground-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30)
-              (step-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30) 0.000001)
-
 
 ; 6. MODULE EXPORTS
 

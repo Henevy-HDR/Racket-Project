@@ -86,15 +86,3 @@
 (provide deg_coordinates->tile)
 (provide altitude->zoom)
 (provide position->tile-url)
-
-; tests
-
-(define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test Position
-(define DISTP (make-Position 0 0 0)) ; test distance
-(check-expect (position->tile-url DISTP TESTP 15)
-              "https://tile.openstreetmap.org/15/17416/11852.png")
-(check-expect
- (position->tile-url DISTP (make-degree-coordinate 180 -90) 15)
- "https://tile.openstreetmap.org/15/0/32767.png")
-(check-expect (map altitude->zoom (list -1 0 749.9 750.0 1499 1500 6749 6750 12499 12500 100000))
-              (list 19 19 19 18 18 17 11 10 10 9 3))

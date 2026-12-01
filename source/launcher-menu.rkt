@@ -216,13 +216,5 @@
                    FLYBYS))]
     (place-image (menu-foreground menu) (/ width 2) (/ height 2) sky)))
 
-(check-expect (map airframe-for-key (list "1" "2" "3" "4" "5" "6" "7" "8"))
-              (list B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172 QUICKSILVER-MX PIPER-CUB SR-71 X-2))
-(check-expect (airframe-for-key "9") #false)
-(check-expect (airframe-for-key "left") #false)
-(check-expect (airframe-for-key "0") #false)
-(check-expect (image-width (render-menu (resize-menu INITIAL-MENU 1920 1080))) 1920)
-(check-expect (image-height (render-menu (resize-menu INITIAL-MENU 1440 900))) 900)
-
 (provide Menu menu? INITIAL-MENU menu-width menu-height
          resize-menu advance-menu airframe-for-key render-menu)

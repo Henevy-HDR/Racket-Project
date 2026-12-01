@@ -1,15 +1,255 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname test) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
-; Filename: physics-test.rkt
+; Filename: test.rkt
 ; Date: 12 Nov
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-; Purpose: advances an aircraft through physics ticks and checks
-;          that its state changes as expected.
+; Purpose: runs the flight simulator's existing checks.
 
 (require sludges)
+(require racket/private/reqprov)
+(require (only-in rackunit require/expose))
+(require 2htdp/image)
 (require "model.rkt")
 (require "physics.rkt")
+(require "controls.rkt")
+(require "cockpit-instruments.rkt")
+(require "render.rkt")
+(require "crash.rkt")
+(require "launcher-menu.rkt")
+(require "mapping.rkt")
+(require (rename-in "main.rkt" [DT FLIGHT-DT]))
+
+;; Import the private definitions used directly by the original checks.
+(require/expose "physics.rkt"
+  (GRAVITY AIR-DENSITY STALL-FADE-WIDTH
+   calculate-thrust calculate-drag calculate-induced-drag calculate-total-drag
+   calculate-lift calculate-angle-of-attack stalled? calculate-lift-coefficient
+   degrees-to-radians radians-to-degrees normalize-heading
+   calculate-horizontal-speed calculate-flight-path-angle calculate-acceleration
+   calculate-horizontal-acceleration calculate-vertical-acceleration calculate-turn-rate
+   update-airspeed update-vertical-speed update-altitude update-heading update-position))
+
+(require/expose "cockpit-instruments.rkt"
+  (wheel display-number limit-to heading-text
+   throttle-handle throttle-detail-color throttle-base
+   compass-hub compass-needle compass-detail-color compass-base
+   altimeter-hub altimeter-needle altimeter-detail-color altimeter-base
+   airspeed-hub airspeed-needle airspeed-detail-color airspeed-base
+   vertical-speed-hub vertical-speed-needle vertical-speed-detail-color vertical-speed-base
+   horizon-detail-color horizon-aircraft horizon-window-outline horizon-landscape
+   horizon-window horizon-base horizon-ground-color horizon-sky-color
+   WHEEL THROTTLE COMPASS ALTIMETER AIRSPEED VERTICAL-SPEED HORIZON
+   throttle compass altimeter airspeed vertical-speed horizon cockpit day-canvas))
+
+(require/expose "crash.rkt"
+  (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
+
+(require/expose "main.rkt"
+  (INITIAL-POSITION make-flight-view flight-view-grounded?))
+
+;; PHYSICS ENGINE (physics.rkt)
+
+;; Force calculations
+
+(check-within (calculate-thrust BOEING-737 0) 0 0.001)
+(check-within (calculate-thrust BOEING-737 50)
+              (/ (airframe-max-thrust BOEING-737) 2) 0.001)
+(check-within (calculate-thrust BOEING-737 100)
+              (airframe-max-thrust BOEING-737) 0.001)
+(check-within (calculate-thrust CESSNA-172 100)
+              (airframe-max-thrust CESSNA-172) 0.001)
+(check-expect (> (calculate-thrust BOEING-737 100)
+                 (calculate-thrust CESSNA-172 100))
+              #true)
+
+(check-within (calculate-drag BOEING-737 0) 0 0.001)
+(check-within (calculate-drag BOEING-737 10)
+              (* 1/2 AIR-DENSITY (airframe-drag-coefficient BOEING-737)
+                 (airframe-wing-area BOEING-737) 100)
+              0.001)
+(check-within (calculate-drag BOEING-737 20)
+              (* 4 (calculate-drag BOEING-737 10)) 0.001)
+(check-expect (< (calculate-drag CESSNA-172 50)
+                 (calculate-drag BOEING-737 50))
+              #true)
+
+(check-within (calculate-induced-drag BOEING-737 0 0.5) 0 0.001)
+(check-within (calculate-induced-drag BOEING-737 10 0) 0 0.001)
+(check-within (calculate-induced-drag BOEING-737 20 0.5)
+              (* 4 (calculate-induced-drag BOEING-737 10 0.5)) 0.001)
+(check-within (calculate-induced-drag SR-71 10 0.5)
+              (* 0.5 AIR-DENSITY 167 100 0.23 0.25) 0.001)
+
+(check-within (calculate-total-drag BOEING-737 0 0.5) 0 0.001)
+(check-within (calculate-total-drag BOEING-737 10 0)
+              (calculate-drag BOEING-737 10) 0.001)
+(check-within (calculate-total-drag CESSNA-172 30 0.4)
+              (+ (calculate-drag CESSNA-172 30)
+                 (calculate-induced-drag CESSNA-172 30 0.4))
+              0.001)
+
+(check-within (calculate-lift BOEING-737 0 0.5) 0 0.001)
+(check-within (calculate-lift BOEING-737 10 0.5)
+              (* 1/2 AIR-DENSITY (airframe-wing-area BOEING-737) 100 0.5)
+              0.001)
+(check-within (calculate-lift BOEING-737 20 0.5)
+              (* 4 (calculate-lift BOEING-737 10 0.5)) 0.001)
+(check-within (calculate-lift BOEING-737 10 0) 0 0.001)
+(check-expect (< (calculate-lift CESSNA-172 10 0.5)
+                 (calculate-lift BOEING-737 10 0.5))
+              #true)
+
+(check-within (calculate-angle-of-attack 0.2 0.1) 0.1 0.001)
+(check-within (calculate-angle-of-attack (+ (* 2 pi) 0.2) 0.1) 0.1 0.001)
+(check-within (calculate-angle-of-attack (- 0.2 (* 2 pi)) 0.1) 0.1 0.001)
+
+(check-expect (stalled? BOEING-737 0) #false)
+(check-expect (stalled? BOEING-737 (airframe-critical-aoa BOEING-737)) #true)
+(check-expect (stalled? BOEING-737 (- (airframe-critical-aoa BOEING-737))) #true)
+;; 17 degrees stalls the Boeing 737 (15) but not the SR-71 (18).
+(check-expect (stalled? BOEING-737 (/ (* 17 pi) 180)) #true)
+(check-expect (stalled? SR-71 (/ (* 17 pi) 180)) #false)
+
+(check-within (calculate-lift-coefficient BOEING-737 0)
+              (airframe-zero-aoa-lift BOEING-737) 0.001)
+(check-within (calculate-lift-coefficient BOEING-737 0.1)
+              (+ (airframe-zero-aoa-lift BOEING-737)
+                 (* (airframe-lift-slope BOEING-737) 0.1))
+              0.001)
+(check-within (calculate-lift-coefficient
+               BOEING-737 (+ (airframe-critical-aoa BOEING-737) STALL-FADE-WIDTH))
+              0 0.001)
+(check-within (calculate-lift-coefficient CESSNA-172 0)
+              (airframe-zero-aoa-lift CESSNA-172) 0.001)
+
+;; Motion and state updates
+
+(check-within (degrees-to-radians 180) pi 0.001)
+(check-within (degrees-to-radians 90) (/ pi 2) 0.001)
+
+(check-within (radians-to-degrees pi) 180 0.001)
+
+(check-within (normalize-heading 370) 10 0.001)
+(check-within (normalize-heading -90) 270 0.001)
+(check-within (normalize-heading 360) 0 0.001)
+
+(check-within (calculate-horizontal-speed 5 3) 4 0.001)
+(check-within (calculate-horizontal-speed 10 0) 10 0.001)
+(check-within (calculate-horizontal-speed 5 5) 0 0.001)
+
+(check-within (calculate-flight-path-angle 10 0) 0 0.001)
+(check-within (calculate-flight-path-angle 10 10) (/ pi 2) 0.001)
+(check-within (calculate-flight-path-angle 10 -10) (- (/ pi 2)) 0.001)
+
+(check-within (calculate-acceleration BOEING-737 100000 0)
+              (/ 100000 (airframe-mass BOEING-737)) 0.001)
+(check-within (calculate-acceleration BOEING-737 100000 100000) 0 0.001)
+(check-within (calculate-acceleration BOEING-737 50000 100000)
+              (/ -50000 (airframe-mass BOEING-737)) 0.001)
+;; The same force accelerates a lighter plane more.
+(check-within (calculate-acceleration CESSNA-172 1111 0) 1 0.001)
+
+(check-within (calculate-horizontal-acceleration BOEING-737 100000 50000 0 0 0 0)
+              (/ 50000 (airframe-mass BOEING-737)) 0.001)
+(check-within (calculate-horizontal-acceleration BOEING-737 0 0 0 0 0 0) 0 0.001)
+(check-within (calculate-horizontal-acceleration CESSNA-172 2222 1111 0 0 0 0)
+              1 0.001)
+
+(check-within (calculate-vertical-acceleration BOEING-737 0 0 0 0 0 0)
+              (- GRAVITY) 0.001)
+(check-within (calculate-vertical-acceleration
+               BOEING-737 0 0 (* (airframe-mass BOEING-737) GRAVITY) 0 0 0)
+              0 0.001)
+;; Lift equal to weight holds level flight for any plane type.
+(check-within (calculate-vertical-acceleration
+               SR-71 0 0 (* (airframe-mass SR-71) GRAVITY) 0 0 0)
+              0 0.001)
+
+(check-within (calculate-turn-rate BOEING-737 100 100000 0) 0 0.001)
+(check-expect (> (calculate-turn-rate BOEING-737 100 100000 0.2) 0) #true)
+(check-within (calculate-turn-rate BOEING-737 0 100000 0.2) 0 0.001)
+;; The same lift turns a lighter plane faster.
+(check-expect (> (calculate-turn-rate CESSNA-172 100 100000 0.2)
+                 (calculate-turn-rate BOEING-737 100 100000 0.2))
+              #true)
+
+(check-within (update-airspeed 50 2 0.5) 51 0.001)
+(check-within (update-airspeed 50 -4 0.5) 48 0.001)
+(check-within (update-airspeed 2 -5 1) 0 0.001)
+
+(check-within (update-vertical-speed 5 -2 1) 3 0.001)
+(check-within (update-vertical-speed 0 (- GRAVITY) 1)
+              (- GRAVITY) 0.001)
+
+(check-within (update-altitude 100 5 2) 110 0.001)
+(check-within (update-altitude 100 -5 2) 90 0.001)
+
+(check-within (update-heading 350 (/ pi 18) 2) 10 0.001)
+(check-within (update-heading 30 0 1) 30 0.001)
+
+(check-within (Position-x (update-position (make-Position 0 0 0) 10 0 1))
+              0 0.001)
+(check-within (Position-y (update-position (make-Position 0 0 0) 10 0 1))
+              10 0.001)
+(check-within (Position-x (update-position (make-Position 0 0 0) 10 90 1))
+              10 0.001)
+(check-within (Position-y (update-position (make-Position 0 0 0) 10 90 1))
+              0 0.001)
+(check-expect
+ (Position-heading (update-position (make-Position 0 0 0) 10 90 1))
+ 90)
+
+;; Aircraft physics steps
+
+(check-within (aircraft-airspeed
+               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
+              (aircraft-airspeed INITIAL-AIRCRAFT) 0.001)
+(check-within (aircraft-altitude
+               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
+              (aircraft-altitude INITIAL-AIRCRAFT) 0.001)
+(check-within (aircraft-heading
+               (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0))
+              (aircraft-heading INITIAL-AIRCRAFT) 0.001)
+(check-expect (aircraft-pitch (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
+              (aircraft-pitch INITIAL-AIRCRAFT))
+(check-expect (aircraft-roll (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
+              (aircraft-roll INITIAL-AIRCRAFT))
+(check-expect (aircraft-throttle (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
+              (aircraft-throttle INITIAL-AIRCRAFT))
+(check-expect (> (Position-y (aircraft-position
+                         (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))) 0)
+              #true)
+(check-expect
+ (< (aircraft-vspeed
+     (step-aircraft
+      BOEING-737
+      (make-aircraft (make-Position 0 0 0) 1000 0 0 0 0 0 0) 0.1)) 0)
+ #true)
+(check-expect
+ (> (aircraft-heading
+     (step-aircraft
+      BOEING-737
+      (make-aircraft (make-Position 0 0 0) 1000 140 0 0 20 0 50) 0.1)) 0)
+ #true)
+;; Different plane types produce different motion from the same state.
+(check-expect
+ (= (aircraft-airspeed (step-aircraft BOEING-737 INITIAL-AIRCRAFT 0.1))
+    (aircraft-airspeed (step-aircraft SR-71 INITIAL-AIRCRAFT 0.1)))
+ #false)
+
+(define PARKED-CESSNA
+  (make-aircraft (make-Position 0 0 0) 0 0 0 0 0 0 0))
+(define LIFTOFF-CESSNA
+  (make-aircraft (make-Position 0 0 0) 0 42 0 8 0 0 100))
+(check-within (step-ground-aircraft CESSNA-172 PARKED-CESSNA 1/30)
+              PARKED-CESSNA 0.000001)
+(check-expect (> (aircraft-altitude (step-ground-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30)) 0)
+              #true)
+(check-within (step-ground-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30)
+              (step-aircraft CESSNA-172 LIFTOFF-CESSNA 1/30) 0.000001)
+
+;; FLIGHT SIMULATION
 
 ; 1. TEST CONFIGURATION
 
@@ -311,3 +551,313 @@
  (list "Right heading" (aircraft-heading RIGHT))
  (list "Left heading" (aircraft-heading LEFT))
  (list "Stalled vertical speed" (aircraft-vspeed STALLED)))
+
+;; AIRCRAFT CONTROLS (controls.rkt)
+
+;; Examples of each structured input type; nonzero fields expose accidental edits.
+(define CONTROL-POSITION (make-Position 12 -34 123))
+(define CONTROL-AIRCRAFT
+  (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 45))
+
+;; Full Aircraft comparisons verify that fields outside each control are preserved.
+(check-expect
+ (set-pitch CONTROL-AIRCRAFT 10)
+ (make-aircraft CONTROL-POSITION 2345 123 123 10 -12 -4 45))
+(check-expect
+ (set-pitch CONTROL-AIRCRAFT 135)
+ (make-aircraft CONTROL-POSITION 2345 123 123 135 -12 -4 45))
+(check-expect
+ (set-pitch CONTROL-AIRCRAFT -135)
+ (make-aircraft CONTROL-POSITION 2345 123 123 -135 -12 -4 45))
+(check-expect
+ (set-roll CONTROL-AIRCRAFT 20)
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 20 -4 45))
+(check-expect
+ (set-roll CONTROL-AIRCRAFT 135)
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 135 -4 45))
+(check-expect
+ (set-roll CONTROL-AIRCRAFT -135)
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -135 -4 45))
+(check-expect
+ (set-throttle CONTROL-AIRCRAFT 75)
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 75))
+(check-expect
+ (set-throttle CONTROL-AIRCRAFT 105)
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 100))
+(check-expect
+ (set-throttle CONTROL-AIRCRAFT -5)
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 0))
+
+(check-expect
+ (handle-key CONTROL-AIRCRAFT "up")
+ (make-aircraft CONTROL-POSITION 2345 123 123 8 -12 -4 45))
+(check-expect
+ (handle-key CONTROL-AIRCRAFT "down")
+ (make-aircraft CONTROL-POSITION 2345 123 123 6 -12 -4 45))
+(check-expect
+ (handle-key CONTROL-AIRCRAFT "left")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -14 -4 45))
+(check-expect
+ (handle-key CONTROL-AIRCRAFT "right")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -10 -4 45))
+(check-expect
+ (handle-key CONTROL-AIRCRAFT "w")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 50))
+(check-expect
+ (handle-key CONTROL-AIRCRAFT "s")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 40))
+(check-expect
+ (handle-key CONTROL-AIRCRAFT "W")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 50))
+(check-expect
+ (handle-key CONTROL-AIRCRAFT "S")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 40))
+(check-expect
+ (handle-key CONTROL-AIRCRAFT " ")
+ (make-aircraft CONTROL-POSITION 2345 123 123 0 0 -4 45))
+(check-expect (handle-key CONTROL-AIRCRAFT "x") CONTROL-AIRCRAFT)
+
+;; Pitch and roll continue across a full turn. Throttle respects its limits.
+(check-expect
+ (handle-key (set-pitch CONTROL-AIRCRAFT 360) "up")
+ (make-aircraft CONTROL-POSITION 2345 123 123 361 -12 -4 45))
+(check-expect
+ (handle-key (set-pitch CONTROL-AIRCRAFT -360) "down")
+ (make-aircraft CONTROL-POSITION 2345 123 123 -361 -12 -4 45))
+(check-expect
+ (handle-key (set-roll CONTROL-AIRCRAFT -360) "left")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -362 -4 45))
+(check-expect
+ (handle-key (set-roll CONTROL-AIRCRAFT 360) "right")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 362 -4 45))
+(check-expect
+ (handle-key (set-throttle CONTROL-AIRCRAFT 100) "w")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 100))
+(check-expect
+ (handle-key (set-throttle CONTROL-AIRCRAFT 0) "s")
+ (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 0))
+
+;; COCKPIT INSTRUMENTS (cockpit-instruments.rkt)
+
+;; Yoke
+
+(check-expect (render-yoke 0) wheel)
+(check-expect (render-yoke 30) (rotate -30 wheel))
+(check-expect (render-yoke -30) (rotate 30 wheel))
+(check-expect (render-yoke 135) (rotate -135 wheel))
+(check-expect (render-yoke 390) (render-yoke 30))
+
+;; Readouts and instrument images
+
+;; Expected images use concrete positions, angles and text rather than calling
+;; the function under test to construct its own expected result.
+
+(check-expect (display-number 12.4) "12")
+(check-expect (display-number 12.6) "13")
+(check-expect (display-number -12.6) "-13")
+(check-expect (limit-to 0 100 -5) 0)
+(check-expect (limit-to 0 100 50) 50)
+(check-expect (limit-to 0 100 105) 100)
+(check-expect (heading-text 0) "000°")
+(check-expect (heading-text 45) "045°")
+(check-expect (heading-text 270) "270°")
+(check-expect (heading-text 359.6) "000°")
+(check-expect (heading-text -90) "270°")
+
+(define EXPECTED-IDLE-THROTTLE
+  (place-images
+   (list throttle-handle (text "0%" 12 throttle-detail-color))
+   (list (make-posn 80 185) (make-posn 60 205))
+   throttle-base))
+(check-expect (render-throttle 0) EXPECTED-IDLE-THROTTLE)
+
+(define EXPECTED-EAST-COMPASS
+  (place-images
+   (list compass-hub (rotate -90 compass-needle)
+         (text "090°" 12 compass-detail-color))
+   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
+   compass-base))
+(check-expect (render-compass 90) EXPECTED-EAST-COMPASS)
+
+;; At 10,000 feet the needle returns to zero; the readout retains the altitude.
+(define EXPECTED-TEN-THOUSAND-FEET
+  (place-images
+   (list altimeter-hub altimeter-needle
+         (text "10000 FT" 10 altimeter-detail-color))
+   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
+   altimeter-base))
+(check-expect (render-altimeter 10000) EXPECTED-TEN-THOUSAND-FEET)
+
+;; An overspeed needle stops at 400 knots, while its readout shows 500 knots.
+(define EXPECTED-OVERSPEED
+  (place-images
+   (list airspeed-hub (rotate -135 airspeed-needle)
+         (text "500 KT" 10 airspeed-detail-color))
+   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
+   airspeed-base))
+(check-expect (render-airspeed 500) EXPECTED-OVERSPEED)
+
+;; A descent beyond the scale stops the needle at -2,000 feet/minute.
+(define EXPECTED-FAST-DESCENT
+  (place-images
+   (list vertical-speed-hub (rotate 240 vertical-speed-needle)
+         (text "-3000 FT/MIN" 8 vertical-speed-detail-color))
+   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
+   vertical-speed-base))
+(check-expect (render-vspeed -3000) EXPECTED-FAST-DESCENT)
+
+;; Nose-up 10 degrees moves the landscape down 16 pixels in level bank.
+(define EXPECTED-NOSE-UP-HORIZON
+  (place-images
+   (list (text "PITCH 10°     ROLL 0°" 10 horizon-detail-color)
+         horizon-aircraft horizon-window-outline
+         (place-image horizon-landscape 74 74 horizon-window))
+   (list (make-posn 85 158) (make-posn 85 85)
+         (make-posn 85 85) (make-posn 85 85))
+   horizon-base))
+(check-expect (render-horizon 10 0) EXPECTED-NOSE-UP-HORIZON)
+
+;; An inverted aircraft sees ground above the horizon and sky below it.
+(check-expect (crop 25 40 1 1 (render-horizon 0 180))
+              (rectangle 1 1 "solid" horizon-ground-color))
+(check-expect (crop 25 130 1 1 (render-horizon 0 180))
+              (rectangle 1 1 "solid" horizon-sky-color))
+(check-expect (render-horizon 10 -450) (render-horizon 10 -90))
+(check-expect (crop 25 40 1 1 (render-horizon 90 30))
+              (rectangle 1 1 "solid" horizon-sky-color))
+(check-expect (crop 25 40 1 1 (render-horizon 180 0))
+              (rectangle 1 1 "solid" horizon-ground-color))
+(check-expect (crop 25 130 1 1 (render-horizon -180 0))
+              (rectangle 1 1 "solid" horizon-sky-color))
+(check-expect (crop 25 130 1 1 (render-horizon 270 30))
+              (rectangle 1 1 "solid" horizon-ground-color))
+(check-expect (crop 11 27 148 116 (render-horizon 90 0))
+              (crop 11 27 148 116 (render-horizon 91 0)))
+(check-expect (crop 11 27 148 116 (render-horizon 270 0))
+              (crop 11 27 148 116 (render-horizon 269 0)))
+(check-expect (crop 11 27 148 116 (render-horizon 150 35))
+              (crop 11 27 148 116 (render-horizon 30 215)))
+(check-expect (render-horizon 360 20) (render-horizon 0 20))
+(check-expect (render-horizon -370 20) (render-horizon -10 20))
+
+;; Full-panel example verifies instrument placement and display scaling.
+(define EXPECTED-PREVIEW-LAYOUT
+  (place-images
+   (list WHEEL THROTTLE COMPASS ALTIMETER AIRSPEED VERTICAL-SPEED HORIZON
+         map-area cockpit)
+   (list (make-posn 480 490) (make-posn 290 440) (make-posn 650 450)
+         (make-posn 320 290) (make-posn 650 290) (make-posn 205 290)
+         (make-posn 480 290) (make-posn 835 415) (make-posn 480 270))
+      day-canvas))
+(check-expect
+ (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon map-area)
+ EXPECTED-PREVIEW-LAYOUT)
+
+;; COCKPIT RENDERING (render.rkt)
+
+;; Instrument unit conversions
+
+(check-within (metres-to-feet 0) 0 0.000001)
+(check-within (metres-to-feet 0.3048) 1 0.000001)
+(check-within (metres-to-feet -0.3048) -1 0.000001)
+(check-within (mps-to-knots 0) 0 0.000001)
+(check-within (mps-to-knots (/ 1852 3600)) 1 0.000001)
+(check-within (mps-to-feet-per-minute 0) 0 0.000001)
+(check-within (mps-to-feet-per-minute 0.3048) 60 0.000001)
+(check-within (mps-to-feet-per-minute -0.3048) -60 0.000001)
+
+;; Expected cockpit for a concrete aircraft with independently specified units.
+(define AIRCRAFT-DISPLAY-EXAMPLE
+  (make-aircraft POSITION-EAST 3048 (/ 463 9) 90 5 15 (/ 127 25) 75))
+(define EXPECTED-COCKPIT-EXAMPLE
+  (compose-cockpit (render-yoke 15) (render-throttle 75) (render-compass 90)
+                   (render-altimeter 10000) (render-airspeed 100)
+                   (render-vspeed 1000) (render-horizon 5 15) map-area))
+(check-expect (render-cockpit AIRCRAFT-DISPLAY-EXAMPLE map-area)
+              EXPECTED-COCKPIT-EXAMPLE)
+(check-expect (image-width (render-cockpit AIRCRAFT-LEVEL map-area)) 960)
+(check-expect (image-height (render-cockpit AIRCRAFT-CLIMBING map-area)) 540)
+(check-expect (image-width (render-cockpit-to-fit AIRCRAFT-LEVEL 1920 1080 map-area)) 1920)
+(check-expect (image-height (render-cockpit-to-fit AIRCRAFT-LEVEL 1440 900 map-area)) 900)
+
+;; CRASH ANIMATION (crash.rkt)
+
+(define CRASH-EXAMPLE (make-crash AIRCRAFT-LEVEL (rectangle 320 180 "solid" "gray") 1000 0))
+(define GAME-OVER-EXAMPLE
+  (make-crash (crash-aircraft CRASH-EXAMPLE) (crash-cockpit CRASH-EXAMPLE)
+              (crash-started-at CRASH-EXAMPLE) GAME-OVER-TICK))
+
+(check-expect (crash-tick (advance-crash CRASH-EXAMPLE 2400)) 42)
+(check-expect (advance-crash CRASH-EXAMPLE 5500) GAME-OVER-EXAMPLE)
+(check-expect (advance-crash GAME-OVER-EXAMPLE 7000) GAME-OVER-EXAMPLE)
+(check-expect (image-width (draw-crash CRASH-EXAMPLE)) 320)
+(check-expect (image-height (draw-crash GAME-OVER-EXAMPLE)) 180)
+
+;; LAUNCHER MENU (launcher-menu.rkt)
+
+(check-expect (map airframe-for-key (list "1" "2" "3" "4" "5" "6" "7" "8"))
+              (list B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172 QUICKSILVER-MX PIPER-CUB SR-71 X-2))
+(check-expect (airframe-for-key "9") #false)
+(check-expect (airframe-for-key "left") #false)
+(check-expect (airframe-for-key "0") #false)
+(check-expect (image-width (render-menu (resize-menu INITIAL-MENU 1920 1080))) 1920)
+(check-expect (image-height (render-menu (resize-menu INITIAL-MENU 1440 900))) 900)
+
+;; MAP TILES AND ZOOM (mapping.rkt)
+
+(define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test Position
+(define DISTP (make-Position 0 0 0)) ; test distance
+(check-expect (position->tile-url DISTP TESTP 15)
+              "https://tile.openstreetmap.org/15/17416/11852.png")
+(check-expect
+ (position->tile-url DISTP (make-degree-coordinate 180 -90) 15)
+ "https://tile.openstreetmap.org/15/0/32767.png")
+(check-expect (map altitude->zoom (list -1 0 749.9 750.0 1499 1500 6749 6750 12499 12500 100000))
+              (list 19 19 19 18 18 17 11 10 10 9 3))
+
+;; FLIGHT UPDATES AND TAKEOFF (main.rkt)
+
+;; Initial aircraft
+
+(check-expect (initial-aircraft BOEING-737)
+              (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
+(check-expect (initial-aircraft CESSNA-172) INITIAL-CONDITION)
+
+;; Free fall and ground contact
+
+(define FREEFALL-EXAMPLE
+  (make-aircraft INITIAL-POSITION 1000 0 0 0 0 0 0))
+
+;; From rest with no thrust or lift, one tick applies gravitational acceleration.
+(check-within
+ (update-world BOEING-737 FREEFALL-EXAMPLE)
+ (make-aircraft INITIAL-POSITION
+                (- 1000 (* 9.80665 FLIGHT-DT FLIGHT-DT))
+                (* 9.80665 FLIGHT-DT)
+                0 0 0 (- (* 9.80665 FLIGHT-DT)) 0)
+ 0.000001)
+(check-expect (ground-reached? FREEFALL-EXAMPLE) #false)
+(check-expect (ground-reached? INITIAL-CONDITION) #true)
+(check-expect
+ (ground-reached? (make-aircraft INITIAL-POSITION -1 0 0 0 0 0 0))
+ #true)
+
+;; Ground controls and takeoff
+
+(define PARKED-VIEW (initial-flight-view CESSNA-172 960 540))
+(define ROTATION-VIEW
+  (make-flight-view (make-aircraft INITIAL-POSITION 0 42 0 8 0 0 100)
+                    CESSNA-172 960 540 #true #false map-area))
+(check-expect (flight-ended? (advance-flight PARKED-VIEW)) #false)
+(check-expect (flight-view-aircraft (control-flight PARKED-VIEW "right")) INITIAL-CONDITION)
+(check-expect (aircraft-pitch (flight-view-aircraft (control-flight PARKED-VIEW "down"))) -1)
+(check-expect
+ (aircraft-pitch
+  (flight-view-aircraft
+   (foldl (lambda (key flight) (control-flight flight key))
+          PARKED-VIEW
+          (build-list 13 (lambda (index) "up")))))
+ 13)
+(check-expect (flight-view-grounded? (advance-flight ROTATION-VIEW)) #false)
+(check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false #false map-area))
+              #true)
