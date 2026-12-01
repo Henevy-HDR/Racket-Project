@@ -18,6 +18,7 @@
 (require 2htdp/universe)
 (require racket/class)
 (require racket/gui/base)
+(require racket/promise)
 
 (require "model.rkt")
 (require "physics.rkt")
@@ -25,6 +26,7 @@
 (require "controls.rkt")
 (require "crash.rkt")
 (require "crash-audio.rkt")
+(require "mapping.rkt")
 
 ;; DATA DEFINITIONS
 ;; Aircraft and its Position structure are declared in model.rkt.
@@ -34,10 +36,14 @@
 ;; in metres. Degree is a Number in [0, 360); Throttle is an Integer in [0, 100].
 ;; Altitude is metres, speeds are metres/second, and pitch and roll are degrees.
 ;; An Airframe (the type of plane) is declared in model.rkt.
-;; A FlightView stores the current aircraft, its fixed airframe, the viewport
-;; dimensions, and whether the aircraft is still on its takeoff roll.
+;; The worker puts the tile in the image box after a successful download.
+(define-struct tile-request ([key String] [download (predicate promise?)] [image (predicate box?)]))
+
+;; A FlightView stores the aircraft, airframe, viewport and current map state.
 (define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
-                           [width Integer] [height Integer] [grounded? Boolean]))
+                           [width Integer] [height Integer] [grounded? Boolean]
+                           [map-request (mixed Boolean TileRequest)]
+                           [map-image Image]))
 
 ;; A FlightScene is a takeoff roll, airborne flight, or crash sequence.
 (define-type FlightScene (mixed FlightView Crash))
@@ -47,7 +53,6 @@
 (define INITIAL-POSITION (make-Position 0 0 0))
 ;; All airframes start parked at zero altitude, airspeed, and throttle.
 (define INITIAL-CONDITION (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
-(define GROUND-PITCH-LIMIT 12)   ; degrees of nose-up rotation before liftoff
 
 (: initial-aircraft (Airframe -> Aircraft))
 ;; Gives the selected airframe the shared parked starting state.
@@ -72,7 +77,8 @@
 (define (update-world plane-type plane)
   (step-aircraft plane-type plane DT))
 
-(define INITIAL_POSITION (make-degree-coordinate 0 0))
+(define MAP-ORIGIN (make-degree-coordinate 11.3465 44.4942))
+
 (: ground-reached? (Aircraft -> Boolean))
 ;; Reports whether the aircraft is at or below flat ground level.
 (define (ground-reached? plane)
@@ -101,13 +107,14 @@
 (: initial-flight-view (Airframe Integer Integer -> FlightView))
 ;; Starts the chosen airframe at rest on the ground in the given viewport.
 (define (initial-flight-view plane-type width height)
-  (make-flight-view (initial-aircraft plane-type) plane-type width height #true))
+  (make-flight-view (initial-aircraft plane-type) plane-type width height #true #false map-area))
 
 (: resize-flight (FlightView Integer Integer -> FlightView))
 ;; Changes the viewport dimensions and preserves the in-flight aircraft state.
 (define (resize-flight flight width height)
   (make-flight-view (flight-view-aircraft flight) (flight-view-airframe flight)
-                    width height (flight-view-grounded? flight)))
+                    width height (flight-view-grounded? flight)
+                    (flight-view-map-request flight) (flight-view-map-image flight)))
 
 (: advance-flight (FlightView -> FlightView))
 ;; Applies the ground constraint until the physics produces positive altitude.
@@ -119,27 +126,56 @@
             (if grounded? (step-ground-aircraft plane-type plane DT)
                 (update-world plane-type plane)))]
     (make-flight-view next plane-type (flight-view-width flight) (flight-view-height flight)
-                      (and grounded? (ground-reached? next)))))
+                      (and grounded? (ground-reached? next))
+                      (flight-view-map-request flight) (flight-view-map-image flight))))
 
 (: control-flight (FlightView KeyEvent -> FlightView))
-;; Applies flight controls. During the takeoff roll, the wheels keep the wings
-;; level and limit how far the nose can rotate.
+;; Applies flight controls. The wheels keep the wings level on the ground.
 (define (control-flight flight key)
   (local [(define grounded? (flight-view-grounded? flight))
           (define controlled (handle-key (flight-view-aircraft flight) key))
-          (define plane
-            (if grounded?
-                (set-pitch (set-roll controlled 0)
-                           (max 0 (min GROUND-PITCH-LIMIT (aircraft-pitch controlled))))
-                controlled))]
+          (define plane (if grounded? (set-roll controlled 0) controlled))]
     (make-flight-view plane (flight-view-airframe flight)
-                      (flight-view-width flight) (flight-view-height flight) grounded?)))
+                      (flight-view-width flight) (flight-view-height flight)
+                      grounded? (flight-view-map-request flight) (flight-view-map-image flight))))
+
+(: update-flight-map (FlightView -> FlightView))
+;; Request one tile at a time. A new tile or zoom replaces the previous image.
+(define (update-flight-map flight)
+  (local [(define plane (flight-view-aircraft flight))
+          (define position (aircraft-position plane))
+          (define zoom (altitude->zoom (aircraft-altitude plane)))
+          (define location (position->tile-location position MAP-ORIGIN zoom))
+          (define key (tile-location-key location))
+          (define previous (flight-view-map-request flight))
+          (define request
+            (if (or (false? previous)
+                    (and (promise-forced? (tile-request-download previous))
+                         (not (string=? (tile-request-key previous) key))))
+                (local [(define image (box #false))]
+                  (make-tile-request
+                   key
+                   (delay/thread
+                    (set-box! image (deg_coordinates->tile position MAP-ORIGIN zoom)))
+                   image))
+                previous))
+          (define tile
+            (if (string=? (tile-request-key request) key)
+                (unbox (tile-request-image request))
+                #false))]
+    (make-flight-view plane (flight-view-airframe flight)
+                      (flight-view-width flight) (flight-view-height flight)
+                      (flight-view-grounded? flight) request
+                      (if (false? tile)
+                          map-area
+                          (render-map tile (tile-location-x location) (tile-location-y location))))))
 
 (: draw-flight (FlightView -> Image))
 ;; Renders the current aircraft's instruments in the fullscreen viewport.
 (define (draw-flight flight)
   (render-cockpit-to-fit (flight-view-aircraft flight)
-                         (flight-view-width flight) (flight-view-height flight)))
+                        (flight-view-width flight) (flight-view-height flight)
+                        (flight-view-map-image flight)))
 
 (: flight-ended? (FlightView -> Boolean))
 ;; Detects ground contact after the aircraft has been airborne.
@@ -149,11 +185,20 @@
 
 (define PARKED-VIEW (initial-flight-view CESSNA-172 960 540))
 (define ROTATION-VIEW
-  (make-flight-view (make-aircraft INITIAL-POSITION 0 42 0 8 0 0 100) CESSNA-172 960 540 #true))
+  (make-flight-view (make-aircraft INITIAL-POSITION 0 42 0 8 0 0 100)
+                    CESSNA-172 960 540 #true #false map-area))
 (check-expect (flight-ended? (advance-flight PARKED-VIEW)) #false)
 (check-expect (flight-view-aircraft (control-flight PARKED-VIEW "right")) INITIAL-CONDITION)
+(check-expect (aircraft-pitch (flight-view-aircraft (control-flight PARKED-VIEW "down"))) -1)
+(check-expect
+ (aircraft-pitch
+  (flight-view-aircraft
+   (foldl (lambda (key flight) (control-flight flight key))
+          PARKED-VIEW
+          (build-list 13 (lambda (index) "up")))))
+ 13)
 (check-expect (flight-view-grounded? (advance-flight ROTATION-VIEW)) #false)
-(check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false))
+(check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false #false map-area))
               #true)
 
 (: advance-flight-scene (FlightScene -> FlightScene))
@@ -167,7 +212,7 @@
             (local [(define impact (make-crash (flight-view-aircraft next) (draw-flight scene)
                                              (current-milliseconds) 0))]
               (begin (play-crash-sound) impact))
-            next))))
+            (update-flight-map next)))))
 
 (: control-flight-scene (FlightScene KeyEvent -> FlightScene))
 ;; Applies flight controls during the takeoff roll and in the air.

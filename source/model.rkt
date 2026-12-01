@@ -18,7 +18,8 @@
    [y Number]
    [heading Degree]))
 
-(define-struct degree-coordinate [(x Degree) (y Degree)])
+;; Geographic longitude and latitude are signed, unlike the aircraft heading.
+(define-struct degree-coordinate [(x Number) (y Number)])
 
 (define-type Degree (number-from-<to 0 360))
 ;; A Degree is a Number in [0, 360), measured clockwise from north.
@@ -79,7 +80,7 @@
 ;;   so every plane holds level flight at its cruise speed with zero pitch.
 ;; - cruise-speed is a low-altitude speed, because the physics uses constant
 ;;   sea-level air density.
-;; The result is plausible behaviour, not calibrated aircraft data.
+
 (define-struct airframe [(name String)
                          (mass Number)
                          (max-thrust Number)
@@ -151,7 +152,8 @@
         "compass"
         "horizon"
         "vertical-speed"
-        "throttle"))
+        "throttle"
+        ))
 
 (define-struct instrument [(type InstrumentType)
                            (position Position)

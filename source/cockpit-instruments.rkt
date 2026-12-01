@@ -72,7 +72,9 @@
    (rectangle 960 30 "solid" (make-color 220 240 254))
    (rectangle 960 30 "solid" (make-color 225 242 254))
    (rectangle 960 30 "solid" (make-color 230 245 255))
-   (rectangle 960 30 "solid" (make-color 235 247 255))))
+   (rectangle 960 30 "solid" (make-color 235 247 255))
+   )
+)
 
 
 
@@ -434,16 +436,24 @@
          (make-posn 220 61))
    wheel-canvas))
 
+(: roll-within-turn (Number -> Number))
+;; Expresses the current turn without changing its direction.
+(define (roll-within-turn roll)
+  (local [(define turns (/ roll 360))]
+    (- roll (* 360 (if (< roll 0) (ceiling turns) (floor turns))))))
+
 (: render-yoke (Number -> Image))
 ;; Rotates the yoke around its centre using the aircraft roll in degrees.
 ;; Positive roll turns clockwise (right); negative roll turns left.
 ;; Uses the existing artwork without modifying it or any aircraft state.
 (define (render-yoke roll)
-  (rotate (- roll) wheel))
+  (rotate (- (roll-within-turn roll)) wheel))
 
 (check-expect (render-yoke 0) wheel)
 (check-expect (render-yoke 30) (rotate -30 wheel))
 (check-expect (render-yoke -30) (rotate 30 wheel))
+(check-expect (render-yoke 135) (rotate -135 wheel))
+(check-expect (render-yoke 390) (render-yoke 30))
 
 
 
@@ -1137,12 +1147,12 @@
 (define (render-horizon pitch roll)
   (place-images
    (list (text (string-append "PITCH " (display-number pitch)
-                              "°     ROLL " (display-number roll) "°")
+                              "°     ROLL " (display-number (roll-within-turn roll)) "°")
                10 horizon-detail-color)
          horizon-aircraft
          horizon-window-outline
          (place-image
-          (rotate roll
+          (rotate (roll-within-turn roll)
                   (place-image horizon-landscape
                                200 (+ 200 (* 1.6 (limit-to -60 60 pitch)))
                                (rectangle 400 400 "solid" "transparent")))
@@ -1161,6 +1171,7 @@
 
 
 
+
 ;; @SCALE INSTRUMENTS
 (define WHEEL (render-yoke 0))
 (define THROTTLE (scale 0.8 throttle))
@@ -1171,11 +1182,10 @@
 (define HORIZON (scale 1 horizon))
 
 
-;; compose-cockpit : Image Image Image Image Image Image Image -> Image
-(: compose-cockpit (Image Image Image Image Image Image Image -> Image))
+(: compose-cockpit (Image Image Image Image Image Image Image Image -> Image))
 ;; Places instrument images in the original layout, applying display scales.
 (define (compose-cockpit yoke-image throttle-image compass-image altimeter-image
-                         airspeed-image vspeed-image horizon-image)
+                         airspeed-image vspeed-image horizon-image map-image)
   (place-images (list yoke-image
                       (scale 0.8 throttle-image)
                       (scale 0.7 compass-image)
@@ -1183,7 +1193,7 @@
                       (scale 0.7 airspeed-image)
                       (scale 0.7 vspeed-image)
                       horizon-image
-                      map-area
+                      map-image
                       cockpit)
                 (list (make-posn 480 490)    ;wheel
                       (make-posn 290 440)    ;throttle
@@ -1198,7 +1208,7 @@
 
 ;; @COCKPIT-PREVIEW
 (define COCKPIT-PREVIEW
-  (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon))
+  (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon map-area))
 
 ;; @EXECUTABLE INPUT/OUTPUT EXAMPLES
 ;; Expected images use concrete positions, angles and text rather than calling
@@ -1269,6 +1279,13 @@
    horizon-base))
 (check-expect (render-horizon 10 0) EXPECTED-NOSE-UP-HORIZON)
 
+;; An inverted aircraft sees ground above the horizon and sky below it.
+(check-expect (crop 25 40 1 1 (render-horizon 0 180))
+              (rectangle 1 1 "solid" horizon-ground-color))
+(check-expect (crop 25 130 1 1 (render-horizon 0 180))
+              (rectangle 1 1 "solid" horizon-sky-color))
+(check-expect (render-horizon 10 -450) (render-horizon 10 -90))
+
 ;; Full-panel example verifies instrument placement and display scaling.
 (define EXPECTED-PREVIEW-LAYOUT
   (place-images
@@ -1279,11 +1296,11 @@
          (make-posn 480 290) (make-posn 835 415) (make-posn 480 270))
       day-canvas))
 (check-expect
- (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon)
+ (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon map-area)
  EXPECTED-PREVIEW-LAYOUT)
 
 ;; Every function above is non-recursive; no termination arguments are needed.
 
 ;; Public drawing interface; individual artwork pieces remain internal.
 (provide render-yoke render-throttle render-compass render-altimeter render-airspeed
-         render-vspeed render-horizon compose-cockpit COCKPIT-PREVIEW)
+         render-vspeed render-horizon compose-cockpit map-area COCKPIT-PREVIEW)

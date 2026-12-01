@@ -2,30 +2,18 @@
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-intermediate-lambda-reader.ss" "lang")((modname mapping) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #f #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: mapping.rkt
-; Date: 10 Nov
+; Date: 1.12.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-; Purpose: implements the logic to load tiles from OSM
-;          (OpenStreetMap) for a certain coordinate and render
-;          a map in 9 tile-sized blocks format with the aircraft marker
-;          displayed at the center.
-; TODO: (maybe) create a custom struct for tile columns
-;               break functions into smaller ones (eg the
-;               x-y ones can be broken into x+y+total)
+; Purpose: projects flight positions onto OpenStreetMap tiles and loads tiles.
 
-(require 2htdp/image)
+
+;; Added network dependencies to make it work
 (require math/base)
+(require net/url)
+(require net/url-connect)
+(require racket/draw)
+(require srfi/39)
 (require "model.rkt")
-(require "main.rkt")
-
-; CONSTANTS
-; Display-settings constants
-(define zoom-level Number)
-; specifies the zoom level for the map, which
-; ranges from 0 (the whole world) to 19 (building-level
-; zooming)
-
-; Display constants
-(define empty-tile (rectangle 100 50 "outline" "black"))
 
 ; OSM constants
 (define OSM_base_url "https://tile.openstreetmap.org")
@@ -46,25 +34,26 @@
                           ))
 
 
-(: coordinates->tile-columns (DegreeCoordinate Number -> Posn))
-; converts degree coordinates (longitude and latitude)
-; into tile columns x and y (using Web Mercator tile conversion)
-; formulas:
-; n = 2^z
-; x = floor(n * (lon+180)/360)
-; y = floor(n * (1 - (ln(tan(latr) + sec(latr))/pi) * 1/2)
-; (latr = latitude degrees converted into radians)
+(: coordinates->tile-position (DegreeCoordinate Number -> Posn))
+; Projects longitude and latitude to fractional Web Mercator tile coordinates.
 
-(define (coordinates->tile-columns coordinates zoom)
+(define (coordinates->tile-position coordinates zoom)
   (local [(define n (expt 2 zoom))
-          (define x (degree-coordinate-x coordinates))
-          (define y (degrees->radians (degree-coordinate-y coordinates)))]
-    (make-posn
-     (exact-floor (* n (/ (+ x 180) 360)))
-     (exact-floor (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi))))
-     )
-    )
-  )
+          (define longitude (degree-coordinate-x coordinates))
+          (define latitude (degree-coordinate-y coordinates))
+          ;; Web Mercator wraps longitude and ends short of the poles.
+          (define x (- longitude (* 360 (floor (/ (+ longitude 180) 360)))))
+          (define y (degrees->radians (max -85.051128 (min 85.051128 latitude))))]
+    (make-posn (* n (/ (+ x 180) 360))
+               (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi))))))
+
+(: tile-indices (Posn -> Posn))
+(define (tile-indices position)
+  (make-posn (exact-floor (posn-x position)) (exact-floor (posn-y position))))
+
+(: coordinates->tile-columns (DegreeCoordinate Number -> Posn))
+(define (coordinates->tile-columns coordinates zoom)
+  (tile-indices (coordinates->tile-position coordinates zoom)))
 
 (: get-url (Posn Number -> String))
 ; interpretation: constructs the URL address of 
@@ -75,11 +64,26 @@
                  (number->string (posn-x coordinates)) "/"
                  (number->string (posn-y coordinates)) image_extension))
 
+;; The URL identifies the tile. x and y are fractions measured from its top left.
+(define-struct tile-location ([key String] [x Number] [y Number]))
+
+(: position->tile-location (Position DegreeCoordinate Number -> TileLocation))
+(define (position->tile-location distance origin zoom)
+  (local [(define position
+            (coordinates->tile-position (distance->degree-coord distance origin) zoom))
+          (define indices (tile-indices position))]
+    (make-tile-location (get-url indices zoom)
+                        (- (posn-x position) (posn-x indices))
+                        (- (posn-y position) (posn-y indices)))))
+
 (: load-tile-from-url (String -> Image))
 ; returns the tile for a specific OSM's URL 
 
 (define (load-tile-from-url url)
-  (bitmap/url url))
+  (parameterize ([current-https-protocol 'secure])
+    (call/input-url (string->url url) get-pure-port
+                    (lambda (port) (read-bitmap port 'png/alpha))
+                    (list "User-Agent: RacketFlySimulator/1.0"))))
 
 
 (: deg_coordinates->tile (Position DegreeCoordinate Number -> Image))
@@ -89,27 +93,33 @@
   )
 
 
-(: altitude->zoom (Number -> Number))
-; takes altitude (0m <-> +infinity) and
-; returns a zoom value from 0 to 19
-
-(define (altitude->zoom z)
-(cond
-  [(and (>= z 0) (< z 10000)) (- 19 (floor (/ z 10)))]
-  [(and (>= z 10000) (< z 12500)) 10]
-  [(and (>= z 12500) (< z 15000)) 9]
-  [(and (>= z 12500) (< z 30000)) 8]
-  [(and (>= z 30000) (< z 50000)) 7]
-  [(and (>= z 50000) (< z 70000)) 6]
-  [(and (>= z 70000) (< z 85000)) 5]
-  [(and (>= z 85000) (< z 100000)) 4]
-  [(>= z 100000) 3]
-  ))
+(: altitude->zoom (Number -> Integer))
+;; Altitude is in metres. Higher flight uses wider map coverage.
+(define (altitude->zoom altitude)
+  (cond
+    [(< altitude 12500) (max 10 (- 19 (exact-floor (/ (max 0 altitude) 750))))]
+    [(< altitude 15000) 9]
+    [(< altitude 30000) 8]
+    [(< altitude 50000) 7]
+    [(< altitude 70000) 6]
+    [(< altitude 85000) 5]
+    [(< altitude 100000) 4]
+    [else 3]))
 
 (provide deg_coordinates->tile)
 (provide altitude->zoom)
+(provide position->tile-location tile-location-key tile-location-x tile-location-y)
 
 ; tests
 
 (define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test Position
 (define DISTP (make-Position 0 0 0)) ; test distance
+(define START-TILE (position->tile-location DISTP TESTP 15))
+(check-expect (tile-location-key START-TILE) "https://tile.openstreetmap.org/15/17416/11852.png")
+(check-within (tile-location-x START-TILE) 0.783644 0.000001)
+(check-within (tile-location-y START-TILE) 0.294174 0.000001)
+(check-expect
+ (tile-location-key (position->tile-location DISTP (make-degree-coordinate 180 -90) 15))
+ "https://tile.openstreetmap.org/15/0/32767.png")
+(check-expect (map altitude->zoom (list -1 0 749.9 750.0 1499 1500 6749 6750 12499 12500 100000))
+              (list 19 19 19 18 18 17 11 10 10 9 3))
