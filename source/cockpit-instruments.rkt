@@ -1,9 +1,10 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-intermediate-lambda-reader.ss" "lang")((modname cockpit-instruments) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #f #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
+;; The first three lines of this file were inserted by DrRacket. They record metadata
 ; Filename: cockpit-instruments.rkt
 ; Date: 12 Nov
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska
 ; Purpose: graphical representation of the instruments and the cockpit.
 ;          Fixed artwork and functions drawing instruments from live values.
 
@@ -45,25 +46,130 @@
                    digits "°")))
 
 
-;; @CANVAS
-
-;color
-(define sky-blue (make-color 194 237 255))
+;; @DAY-CANVAS
 
 ;dimensions
 (define canvas-width 960)
 (define canvas-heigth 540)
 
+;day-canvas
+(define day-canvas
+  (above
+   (rectangle 960 30 "solid" (make-color 150 210 250))
+   (rectangle 960 30 "solid" (make-color 155 212 250))
+   (rectangle 960 30 "solid" (make-color 160 214 251))
+   (rectangle 960 30 "solid" (make-color 165 216 251))
+   (rectangle 960 30 "solid" (make-color 170 219 251))
+   (rectangle 960 30 "solid" (make-color 175 221 251))
+   (rectangle 960 30 "solid" (make-color 180 223 252))
+   (rectangle 960 30 "solid" (make-color 185 225 252))
+   (rectangle 960 30 "solid" (make-color 190 227 252))
+   (rectangle 960 30 "solid" (make-color 195 229 253))
+   (rectangle 960 30 "solid" (make-color 200 232 253))
+   (rectangle 960 30 "solid" (make-color 205 234 253))
+   (rectangle 960 30 "solid" (make-color 210 236 254))
+   (rectangle 960 30 "solid" (make-color 215 238 254))
+   (rectangle 960 30 "solid" (make-color 220 240 254))
+   (rectangle 960 30 "solid" (make-color 225 242 254))
+   (rectangle 960 30 "solid" (make-color 230 245 255))
+   (rectangle 960 30 "solid" (make-color 235 247 255))))
+
+
+
+;; @CLOUDY-DAY-CANVAS
+
+;colours
+(define weather-cloud-color (make-color 190 203 215))
+(define weather-cloud-highlight (make-color 232 238 243 45))
+(define weather-cloud-shadow (make-color 153 173 190))
+(define weather-cloud-haze (make-color 201 213 223 18))
+(define weather-low-mist-color (make-color 219 227 232 40))
+
+;dimensions
+(define weather-width 960)
+(define weather-height 540)
+
+;parts
+;weather-sky
+(define weather-sky
+  (above
+   (rectangle 960 30 "solid" (make-color 111 133 150))
+   (rectangle 960 30 "solid" (make-color 115 136 153))
+   (rectangle 960 30 "solid" (make-color 118 140 156))
+   (rectangle 960 30 "solid" (make-color 122 143 158))
+   (rectangle 960 30 "solid" (make-color 126 146 161))
+   (rectangle 960 30 "solid" (make-color 130 149 164))
+   (rectangle 960 30 "solid" (make-color 133 153 167))
+   (rectangle 960 30 "solid" (make-color 137 156 170))
+   (rectangle 960 30 "solid" (make-color 141 159 173))
+   (rectangle 960 30 "solid" (make-color 145 163 175))
+   (rectangle 960 30 "solid" (make-color 148 166 178))
+   (rectangle 960 30 "solid" (make-color 152 169 181))
+   (rectangle 960 30 "solid" (make-color 156 173 184))
+   (rectangle 960 30 "solid" (make-color 159 176 187))
+   (rectangle 960 30 "solid" (make-color 163 179 190))
+   (rectangle 960 30 "solid" (make-color 167 182 192))
+   (rectangle 960 30 "solid" (make-color 171 186 195))
+   (rectangle 960 30 "solid" (make-color 174 189 198))))
+
+;weather-cloud
+(define weather-cloud
+  (place-images
+   (list (ellipse 280 85 "solid" weather-cloud-highlight)
+         (ellipse 240 100 "solid" weather-cloud-color)
+         (ellipse 300 130 "solid" weather-cloud-color)
+         (ellipse 230 100 "solid" weather-cloud-color)
+         (ellipse 520 100 "solid" weather-cloud-shadow)
+         (ellipse 580 190 "solid" weather-cloud-haze))
+   (list (make-posn 300 78)
+         (make-posn 175 108)
+         (make-posn 320 95)
+         (make-posn 435 112)
+         (make-posn 300 140)
+         (make-posn 300 110))
+   (rectangle 600 220 "solid" "transparent")))
+
+;weather-dark-bark
+(define weather-dark-bank
+  (overlay
+   (ellipse 900 145 "solid" (make-color 83 103 121 45))
+   (ellipse 1100 220 "solid" (make-color 94 114 132 35))))
+
+;weather-distant-cloud
+(define weather-distant-cloud
+  (scale/xy 1.4 0.6 weather-cloud))
+
 ;render
-(define canvas (empty-scene canvas-width canvas-heigth sky-blue))
+(define cloudy-day-canvas
+  (place-images
+   (list (rectangle 960 120 "solid" weather-low-mist-color)
+         weather-distant-cloud
+         (scale 0.7 weather-cloud)
+         (scale 0.6 weather-cloud)
+         (scale 0.9 weather-cloud)
+         weather-cloud
+         weather-dark-bank
+         weather-cloud
+         (scale 1.2 weather-cloud))
+   (list (make-posn 480 480)
+         (make-posn 480 390)
+         (make-posn 40 365)
+         (make-posn 925 375)
+         (make-posn 160 235)
+         (make-posn 800 215)
+         (make-posn 500 120)
+         (make-posn 130 45)
+         (make-posn 760 10))
+   weather-sky))
 
 
 
 ;; @COCKPIT
 
 ;color
-(define cockpit-color "Silver")
+(define cockpit-color "dark gray")
 (define cockpit-color-outline "Dim gray")
+(define cockpit-color-highlight (make-color 255 250 242))
 
 ;dimensions
 (define cockpit-canvas-width 960)
@@ -72,7 +178,7 @@
 (define cockpit-width 1200)
 (define cockpit-height 500)
 
-(define cockpit-pole-width 20)
+(define cockpit-pole-width 25)
 (define cockpit-pole-heigth 400)
 
 ;parts
@@ -80,62 +186,190 @@
 (define cockpit-canvas
   (rectangle cockpit-canvas-width cockpit-canvas-heigth "solid" "transparent"))
 
-;cockpit-pole-right
+;cockpit-pole-right-base
 (define cockpit-pole-right-base
-  (rotate -20 (rectangle cockpit-pole-width cockpit-pole-heigth "solid" cockpit-color)))
+  (rectangle cockpit-pole-width cockpit-pole-heigth "solid" cockpit-color))
 
+;cockpit-pole-right-outline
 (define cockpit-pole-right-outline
-  (rotate -20 (rectangle (+ cockpit-pole-width 2) (+ cockpit-pole-heigth 2) "solid" cockpit-color-outline)))
+  (rectangle (+ cockpit-pole-width 2) (+ cockpit-pole-heigth 2) "solid" cockpit-color-outline))
 
+;cockpit-pole-right-highlight
+(define cockpit-pole-right-highlight (rectangle 4 cockpit-pole-heigth 150 cockpit-color-highlight))
+
+;cockpit-pole-right
 (define cockpit-pole-right
-  (overlay cockpit-pole-right-base
-           cockpit-pole-right-outline))
+  (rotate 20 (overlay cockpit-pole-right-base cockpit-pole-right-outline)))
+
+;cockpit-pole-right+highlight
+(define cockpit-pole-right+highlight
+  (rotate 20 (overlay (overlay/align "right" "middle"
+                                     cockpit-pole-right-highlight
+                                     cockpit-pole-right-base)
+                      cockpit-pole-right-outline)))
 
 ;cockpit-pole-left
-(define cockpit-pole-left-base
-  (flip-horizontal cockpit-pole-right))
-
-(define cockpit-pole-left-outline
-  (rotate 20 (rectangle (+ cockpit-pole-width 2) (+ cockpit-pole-heigth 2) "solid" cockpit-color-outline)))
-
 (define cockpit-pole-left
   (overlay
-   cockpit-pole-left-base
-   cockpit-pole-left-outline))
+   (flip-horizontal cockpit-pole-right)
+   (rotate -20
+           (rectangle (+ cockpit-pole-width 2) (+ cockpit-pole-heigth 2) "solid" cockpit-color-outline))))
+
+;cockpit-pole-center
+(define cockpit-pole-center
+  (overlay (rectangle cockpit-pole-width cockpit-pole-heigth "solid" cockpit-color)
+           (rectangle (+ cockpit-pole-width 2) (+ cockpit-pole-heigth 2) "solid" cockpit-color-outline)))
+
+;cockpit-pole-center-highlight
+(define cockpit-pole-center-highlight
+  (rectangle 4 cockpit-pole-heigth 150 cockpit-color-highlight))
+
+;cockpit-pole-center+highlight
+(define cockpit-pole-center+highlight
+  (place-images
+   (list cockpit-pole-center-highlight
+         cockpit-pole-center)
+   (list (make-posn 22 200)
+         (make-posn 12.4 200))
+   (rectangle cockpit-pole-width cockpit-pole-heigth "solid" "transparent")))
 
 ;cockpit-panel
-(define cockpit-panel-base
-  (ellipse cockpit-width cockpit-height "solid" cockpit-color))
-
-(define cockpit-panel-outline
-  (ellipse (+ cockpit-width 3) (+ cockpit-height 3) "solid" cockpit-color-outline))
-
 (define cockpit-panel
+  (overlay (ellipse cockpit-width cockpit-height "solid" cockpit-color)
+           (ellipse (+ cockpit-width 3) (+ cockpit-height 3) "solid" cockpit-color-outline)))
+
+;cockpit-roof
+(define cockpit-roof
   (overlay
-   cockpit-panel-base
-   cockpit-panel-outline))
+   (ellipse cockpit-width cockpit-height "solid" cockpit-color)
+   (ellipse (+ cockpit-width 3) (+ cockpit-height 3) "solid" cockpit-color-outline)))
+
+;cockpit-windshield-highlight
+(define cockpit-windshield-highlight
+  (add-curve (rectangle 300 300 "solid" "transparent")
+             20 20 0 1/3
+             280 280 0 0
+             (make-pen (make-color 255 255 255 100) 50 "solid" "round" "round")))
+
+;cockpit-windshield-highlight-small
+(define cockpit-windshield-highlight-small
+  (add-curve (rectangle 300 300 "solid" "transparent")
+             20 20 0 1/3
+             280 280 0 0
+             (make-pen (make-color 255 255 255 100) 20 "solid" "round" "round")))
 
 ;render
 (define cockpit
   (place-images
    (list cockpit-panel
-         cockpit-pole-right
-         cockpit-pole-left)
+         cockpit-roof
+         cockpit-pole-right+highlight
+         cockpit-pole-left
+         cockpit-pole-center+highlight
+         cockpit-windshield-highlight
+         cockpit-windshield-highlight-small)
    (list (make-posn 480 440)
-         (make-posn 910 150)
-         (make-posn 50 150))
-   cockpit-canvas))
+         (make-posn 480 -200)
+         (make-posn 890 150)
+         (make-posn 70 150)
+         (make-posn 480 170)
+         (make-posn 660 120)
+         (make-posn 590 120))
+   cockpit-canvas)
+
+
+
+;; @WHEEL-COLUMN
+
+;darker smaller part
+;colors
+(define wheel-column-color (make-color 64 64 64))
+(define wheel-column-color-neck (make-color 20 20 20))
+(define wheel-column-color-outline "black")
+
+;dimensions
+(define wheel-column-width 60)
+(define wheel-column-height 150)
+
+;parts
+;wheel-column-center
+(define wheel-column-center
+   (rectangle wheel-column-width wheel-column-height "solid" wheel-column-color))
+
+;wheel-column-triangle-right
+(define wheel-column-triangle-right
+  (right-triangle wheel-column-width (+ wheel-column-height 10) "solid" wheel-column-color))
+
+;wheel-column-triangle-left
+(define wheel-column-triangle-left (flip-horizontal wheel-column-triangle-right))
+
+;wheel-neck
+(define wheel-neck (rectangle 50 60 "solid" wheel-column-color-neck))
+
+;darker part
+(define wheel-column-dark
+  (place-images
+   (list wheel-neck
+         wheel-column-center
+         wheel-column-triangle-right
+         wheel-column-triangle-left)
+   (list (make-posn 150 130)
+         (make-posn 150 100)
+         (make-posn 210 105)
+         (make-posn 90 105))
+   (rectangle 300 160 "solid" "transparent")))
+
+;lighter bigger part
+;colours
+(define wheel-column-color-light (make-color 85 85 85))
+(define wheel-column-color-triangle-light "grey")
+
+;parts
+;wheel-column-center
+(define wheel-column-center-light
+   (rectangle wheel-column-width (+ wheel-column-height 10) "solid" wheel-column-color-light))
+
+;wheel-column-triangle-right
+(define wheel-column-triangle-right-light
+  (right-triangle (+ wheel-column-width 15) (+ wheel-column-height 20) "solid" wheel-column-color-triangle-light))
+
+;wheel-column-triangle-left
+(define wheel-column-triangle-left-light
+  (flip-horizontal
+   (right-triangle (+ wheel-column-width 15) (+ wheel-column-height 20) "solid" wheel-column-color-light)))
+
+;lighter part
+(define wheel-column-light
+    (place-images
+     (list wheel-column-center-light
+           wheel-column-triangle-right-light
+           wheel-column-triangle-left-light)
+     (list (make-posn 150 100)
+           (make-posn 218 105)
+           (make-posn 82.5 105))
+     (rectangle 300 170 "solid" "transparent")))
+
+;render
+(define wheel-column
+  (place-images
+   (list wheel-column-dark
+         wheel-column-light)
+   (list (make-posn 150 80)
+         (make-posn 150 80))
+   (rectangle 300 160 "solid" "transparent")))
 
 
 
 ;; @WHEEL
 
 ;color
-(define wheel-base-color (make-color 79 70 64))
-(define wheel-base-color-outline (make-color 55 43 35))
+(define wheel-base-color (make-color 40 40 40))
+(define wheel-color-outline "black")
 
-(define wheel-handle-color (make-color 33 29 25))
-(define wheel-handle-color-outline "black")
+(define wheel-detail-color "silver")
+(define wheel-detail-color-outline "dim gray")
+
+(define wheel-handle-color (make-color 35 35 35))
 
 ;dimesnions
 (define wheel-canvas-width 200)
@@ -143,19 +377,27 @@
 
 ;details
 ;silver detail
-(define wheel-detail (circle 15 "solid" "silver"))
+(define wheel-detail (overlay (circle 15 "solid" wheel-detail-color)
+                              (circle 17 "solid" wheel-detail-color-outline)))
 
 ;wheel-base-main
-(define wheel-base-main-center (circle 40 "solid" wheel-base-color))
-(define wheel-base-main-outline (circle 42 "solid" wheel-base-color-outline))
-(define wheel-base-main (overlay wheel-base-main-center wheel-base-main-outline))
+(define wheel-base-main (overlay (circle 40 "solid" wheel-base-color)
+                                 (circle 42 "solid" wheel-color-outline)))
 
 ;wheel-base-handle
-(define wheel-base-handle (rectangle 300 20 "solid" wheel-handle-color))
+(define wheel-base-handle
+  (place-images
+   (list (rectangle 160 20 "solid" wheel-handle-color)
+         (circle 10 "solid" wheel-handle-color)
+         (circle 10 "solid" wheel-handle-color))
+   (list (make-posn 160 10)
+         (make-posn 85 10)
+         (make-posn 235 10))
+   (rectangle 320 20 "solid" "transparent")))
 
 ;parts
 ;canvas
-(define wheel-canvas (rectangle 200 200 "solid" "transparent"))
+(define wheel-canvas (rectangle 300 200 "solid" "transparent"))
 
 ;wheel-base
 (define wheel-base
@@ -164,20 +406,31 @@
    wheel-base-main
    wheel-base-handle))
 
-;wheel-handle
-(define wheel-handle-base (rectangle 20 100 "solid" wheel-handle-color))
-(define wheel-handle-outline (rectangle 22 102 "solid" wheel-handle-color-outline))
-(define wheel-handle (overlay wheel-handle-base wheel-handle-outline))
+;wheel-handles
+;wheel-handle-right
+(define wheel-handle-right
+  (rotate 100
+    (place-images
+     (list (rectangle 80 20 "solid" wheel-handle-color)
+           (circle 10 "solid" wheel-handle-color)
+           (circle 10 "solid" wheel-handle-color))
+     (list (make-posn 50 10)
+           (make-posn 10 10)
+           (make-posn 90 10))
+     (rectangle 100 20 "solid" "transparent"))))
+
+;wheel-handle-left
+(define wheel-handle-left (flip-horizontal wheel-handle-right))
 
 ;render
 (define wheel
   (place-images
    (list wheel-base
-         wheel-handle
-         wheel-handle)
-   (list (make-posn 100 100)
-         (make-posn 10 50)
-         (make-posn 190 50))
+         wheel-handle-left
+         wheel-handle-right)
+   (list (make-posn 150 100)
+         (make-posn 80 61)
+         (make-posn 220 61))
    wheel-canvas))
 
 (: render-yoke (Number -> Image))
@@ -424,21 +677,19 @@
 ;parts
 ;altimeter-canvas
 (define altimeter-canvas
-  (overlay
-   (rectangle altimeter-size altimeter-size "solid" altimeter-panel-color)
-   (rectangle (+ altimeter-size 3) (+ altimeter-size 3) "solid" "black")))
+  (overlay (rectangle altimeter-size altimeter-size "solid" altimeter-panel-color)
+           (rectangle (+ altimeter-size 3) (+ altimeter-size 3) "solid" "black")))
 
 ;altimeter-dial
 (define altimeter-dial
-  (overlay
-   (circle altimeter-dial-radius "solid" altimeter-color)
-   (circle (+ altimeter-dial-radius 3) "solid" altimeter-color-outline)))
+  (overlay (circle altimeter-dial-radius "solid" altimeter-color)
+           (circle (+ altimeter-dial-radius 3) "solid" altimeter-color-outline)))
 
 ;altimeter-readout
 (define altimeter-readout
-  (overlay
-   (rectangle altimeter-readout-width altimeter-readout-height "solid" altimeter-color)
-   (rectangle (+ altimeter-readout-width 2) (+ altimeter-readout-height 2) "solid" altimeter-color-outline)))
+  (overlay (rectangle altimeter-readout-width altimeter-readout-height "solid" altimeter-color)
+           (rectangle (+ altimeter-readout-width 2) (+ altimeter-readout-height 2) "solid"
+                      altimeter-color-outline)))
 
 ;altimeter-needle, pointing up before rotation
 (define altimeter-needle
@@ -541,31 +792,26 @@
 
 ;details
 ;airspeed-tick
-(define airspeed-tick
-  (rectangle 2 6 "solid" airspeed-color-outline))
+(define airspeed-tick (rectangle 2 6 "solid" airspeed-color-outline))
 
 ;airspeed-hub
-(define airspeed-hub
-  (circle 3 "solid" airspeed-detail-color))
+(define airspeed-hub (circle 3 "solid" airspeed-detail-color))
 
 ;parts
 ;airspeed-canvas
 (define airspeed-canvas
-  (overlay
-   (rectangle airspeed-size airspeed-size "solid" airspeed-panel-color)
-   (rectangle (+ airspeed-size 3) (+ airspeed-size 3) "solid" airspeed-color)))
+  (overlay (rectangle airspeed-size airspeed-size "solid" airspeed-panel-color)
+           (rectangle (+ airspeed-size 3) (+ airspeed-size 3) "solid" airspeed-color)))
 
 ;airspeed-dial
 (define airspeed-dial
-  (overlay
-   (circle airspeed-dial-radius "solid" airspeed-color)
-   (circle (+ airspeed-dial-radius 3) "solid" airspeed-color-outline)))
+  (overlay (circle airspeed-dial-radius "solid" airspeed-color)
+           (circle (+ airspeed-dial-radius 3) "solid" airspeed-color-outline)))
 
 ;airspeed-readout
 (define airspeed-readout
-  (overlay
-   (rectangle airspeed-readout-width airspeed-readout-height "solid" airspeed-color)
-   (rectangle (+ airspeed-readout-width 2) (+ airspeed-readout-height 2)
+  (overlay (rectangle airspeed-readout-width airspeed-readout-height "solid" airspeed-color)
+           (rectangle (+ airspeed-readout-width 2) (+ airspeed-readout-height 2)
               "solid" airspeed-color-outline)))
 
 ;airspeed-needle, pointing up before rotation
@@ -664,31 +910,26 @@
 
 ;details
 ;vertical-speed-tick
-(define vertical-speed-tick
-  (rectangle 2 6 "solid" vertical-speed-color-outline))
+(define vertical-speed-tick (rectangle 2 6 "solid" vertical-speed-color-outline))
 
 ;vertical-speed-hub
-(define vertical-speed-hub
-  (circle 3 "solid" vertical-speed-detail-color))
+(define vertical-speed-hub (circle 3 "solid" vertical-speed-detail-color))
 
 ;parts
 ;vertical-speed-canvas
 (define vertical-speed-canvas
-  (overlay
-   (rectangle vertical-speed-size vertical-speed-size "solid" vertical-speed-panel-color)
-   (rectangle (+ vertical-speed-size 3) (+ vertical-speed-size 3) "solid" vertical-speed-color)))
+  (overlay (rectangle vertical-speed-size vertical-speed-size "solid" vertical-speed-panel-color)
+           (rectangle (+ vertical-speed-size 3) (+ vertical-speed-size 3) "solid" vertical-speed-color)))
 
 ;vertical-speed-dial
 (define vertical-speed-dial
-  (overlay
-   (circle vertical-speed-dial-radius "solid" vertical-speed-color)
-   (circle (+ vertical-speed-dial-radius 3) "solid" vertical-speed-color-outline)))
+  (overlay (circle vertical-speed-dial-radius "solid" vertical-speed-color)
+           (circle (+ vertical-speed-dial-radius 3) "solid" vertical-speed-color-outline)))
 
 ;vertical-speed-readout
 (define vertical-speed-readout
-  (overlay
-   (rectangle vertical-speed-readout-width vertical-speed-readout-height "solid" vertical-speed-color)
-   (rectangle (+ vertical-speed-readout-width 2) (+ vertical-speed-readout-height 2)
+  (overlay (rectangle vertical-speed-readout-width vertical-speed-readout-height "solid" vertical-speed-color)
+           (rectangle (+ vertical-speed-readout-width 2) (+ vertical-speed-readout-height 2)
               "solid" vertical-speed-color-outline)))
 
 ;vertical-speed-needle, pointing up before rotation
@@ -792,21 +1033,18 @@
 
 ;detail
 ;tick
-(define horizon-pitch-tick
-  (rectangle 34 1 "solid" horizon-detail-color))
+(define horizon-pitch-tick (rectangle 34 1 "solid" horizon-detail-color))
 
 ;parts
 ;horizon-canvas
 (define horizon-canvas
-  (overlay
-   (rectangle 166 166 "solid" horizon-panel-color)
-   (rectangle horizon-size horizon-size "solid" "black")))
+  (overlay (rectangle 166 166 "solid" horizon-panel-color)
+           (rectangle horizon-size horizon-size "solid" "black")))
 
 ;horizon-readout
 (define horizon-readout
-  (overlay
-   (rectangle 128 14 "solid" "black")
-   (rectangle 130 16 "solid" "slategray")))
+  (overlay (rectangle 128 14 "solid" "black")
+           (rectangle 130 16 "solid" "slategray")))
 
 ;horizon-base
 (define horizon-base
@@ -818,21 +1056,16 @@
    horizon-canvas))
 
 ;horizon-window
-(define horizon-window
-  (rectangle horizon-window-width horizon-window-height
-             "solid" "transparent"))
+(define horizon-window (rectangle horizon-window-width horizon-window-height "solid" "transparent"))
 
 ;horizon-window-border
 (define horizon-window-outline
-  (rectangle horizon-window-width horizon-window-height
-             "outline" "slate gray"))
+  (rectangle horizon-window-width horizon-window-height "outline" "slate gray"))
 
 ;airplane symbol
-(define horizon-wing
-  (rectangle 22 3 "solid" horizon-symbol-color))
+(define horizon-wing (rectangle 22 3 "solid" horizon-symbol-color))
 
-(define horizon-wing-tip
-  (rectangle 3 8 "solid" horizon-symbol-color))
+(define horizon-wing-tip (rectangle 3 8 "solid" horizon-symbol-color))
 
 (define horizon-aircraft
   (place-images
@@ -960,7 +1193,7 @@
                       (make-posn 480 290)    ;horizon
                       (make-posn 835 415)    ;map-area
                       (make-posn 480 270))   ;cockpit
-                canvas))
+                day-canvas))
 
 ;; @COCKPIT-PREVIEW
 (define COCKPIT-PREVIEW
