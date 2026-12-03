@@ -39,8 +39,6 @@
 (define DEPARTURE-TOP-LEFT (make-posn 16 321))
 (define ARRIVAL-TOP-LEFT (make-posn 1047 321))
 (define ROUTE-SQUARE-SIZE 217)
-(define DEPARTURE-LABEL (text "Departure" 20 "white"))
-(define ARRIVAL-LABEL (text "Arrival" 20 "white"))
 
 (define OPTION-WIDTH 450)
 (define OPTION-HEIGHT 74)
@@ -103,12 +101,9 @@
                                  (* size (- (posn-y top-left) (/ DESIGN-HEIGHT 2)))))
                        (round (* size ROUTE-SQUARE-SIZE)))))
 
-(: place-route-square (RouteSquare (mixed Boolean Image) DegreeCoordinate PickPoints Image Image -> Image))
+(: place-route-square (RouteSquare (mixed Boolean Image) DegreeCoordinate PickPoints String Image -> Image))
 (define (place-route-square bounds tile selected points label scene)
   (local [(define side (route-square-side bounds))
-          (define x (route-square-x bounds))
-          (define y (route-square-y bounds))
-          (define label-scale (/ side ROUTE-SQUARE-SIZE))
           (define panel
             (if (or (false? tile) (= side 0))
                 (square side "solid" (make-color 15 21 27))
@@ -125,9 +120,11 @@
     (if (= side 0)
         scene
         (place-image/align
-         (scale label-scale label) (+ x (/ side 2)) (- y (* 8 label-scale)) "center" "bottom"
-         (place-image/align (overlay (square side "outline" (make-color 66 83 97)) panel)
-                            x y "left" "top" scene)))))
+         (above (scale (/ side ROUTE-SQUARE-SIZE)
+                       (above (text label 20 "white") (rectangle 1 8 "solid" "transparent")))
+                (overlay (square side "outline" (make-color 66 83 97)) panel))
+         (+ (route-square-x bounds) (/ side 2))
+         (+ (route-square-y bounds) side) "center" "bottom" scene))))
 
 (: menu-foreground-at-size (Integer Integer Number -> Image))
 ;; Sizes the static aircraft grid and title.
@@ -292,10 +289,10 @@
           (define tile (menu-map-tile menu))
           (define points (menu-points menu))]
     (place-route-square (menu-route-square menu #false) tile (pick-points-landing points) points
-                        ARRIVAL-LABEL
+                        "Arrival"
                         (place-route-square (menu-route-square menu #true) tile
                                             (pick-points-takeoff points) points
-                                            DEPARTURE-LABEL foreground))))
+                                            "Departure" foreground))))
 
 (provide Menu menu? INITIAL-MENU menu-width menu-height
          resize-menu advance-menu airframe-for-key render-menu)
