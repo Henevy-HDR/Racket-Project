@@ -86,6 +86,8 @@
   (load-tile-from-url (get-url (coordinates->tile-columns (distance->degree-coord distance coordinates) zoom) zoom))
   )
 
+
+;; add interpolation for the plane
 (: get-tile-pixel-remainder (DegreeCoordinate Number -> Posn))
 ;; Returns the pixel offset within the 256-pixel tile.
 (define (get-tile-pixel-remainder coordinates zoom)

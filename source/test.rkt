@@ -10,6 +10,7 @@
 (require racket/private/reqprov)
 (require (only-in rackunit require/expose))
 (require 2htdp/image)
+(require racket/promise)
 (require "model.rkt")
 (require "physics.rkt")
 (require "controls.rkt")
@@ -17,6 +18,8 @@
 (require "render.rkt")
 (require "crash.rkt")
 (require "launcher-menu.rkt")
+(require (only-in "map_point_picker.rkt"
+                  pick-points-takeoff pick-points-landing pick-points-center pick-points-zoom))
 (require "mapping.rkt")
 (require (rename-in "main.rkt" [DT FLIGHT-DT]))
 
@@ -45,8 +48,13 @@
 (require/expose "crash.rkt"
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
 
+(require/expose "launcher-menu.rkt"
+  (make-menu menu-tick menu-size menu-foreground))
+
 (require/expose "main.rkt"
-  (INITIAL-POSITION make-flight-view flight-view-grounded?))
+  (INITIAL-POSITION make-flight-view flight-view-grounded?
+   flight-view-departure flight-view-arrival flight-view-map-image
+   update-flight-map make-tile-request))
 
 ;; PHYSICS ENGINE (physics.rkt)
 
@@ -803,6 +811,64 @@
 (check-expect (image-width (render-menu (resize-menu INITIAL-MENU 1920 1080))) 1920)
 (check-expect (image-height (render-menu (resize-menu INITIAL-MENU 1440 900))) 900)
 
+;; ROUTE PICKER
+
+(define ROUTE-TEST-TILE (square 256 "solid" "white"))
+
+;; Install an already loaded tile so the tests never download maps.
+(define (with-route-test-tile menu)
+  (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
+             (menu-size menu) (menu-foreground menu) (menu-points menu)
+             (delay/strict ROUTE-TEST-TILE)))
+
+;; At 1920 × 1080, the maps start at (70, 433) and (1557, 433), with 293-pixel sides.
+(define ROUTE-TEST-MENU (with-route-test-tile (resize-menu INITIAL-MENU 1920 1080)))
+(check-expect (select-menu-point ROUTE-TEST-MENU 16 321) ROUTE-TEST-MENU)
+(check-expect (select-menu-point ROUTE-TEST-MENU 363 533) ROUTE-TEST-MENU)
+(check-expect (select-menu-point (resize-menu INITIAL-MENU 1920 1080) 170 533)
+              (resize-menu INITIAL-MENU 1920 1080))
+
+(define ROUTE-TEST-SELECTED
+  (select-menu-point (select-menu-point ROUTE-TEST-MENU 170 533) 1757 583))
+(define ROUTE-TEST-POINTS (menu-points ROUTE-TEST-SELECTED))
+(define ROUTE-TEST-DEPARTURE (pick-points-takeoff ROUTE-TEST-POINTS))
+(define ROUTE-TEST-ARRIVAL (pick-points-landing ROUTE-TEST-POINTS))
+(define ROUTE-TEST-ZOOM (pick-points-zoom ROUTE-TEST-POINTS))
+
+(check-within (get-tile-pixel-remainder ROUTE-TEST-DEPARTURE ROUTE-TEST-ZOOM)
+              (make-posn (* 256 100/293) (* 256 100/293)) 0.0001)
+(check-within (get-tile-pixel-remainder ROUTE-TEST-ARRIVAL ROUTE-TEST-ZOOM)
+              (make-posn (* 256 200/293) (* 256 150/293)) 0.0001)
+(check-expect (crop 170 533 1 1 (render-menu ROUTE-TEST-SELECTED))
+              (square 1 "solid" "red"))
+
+(define ROUTE-TEST-PANNED (browse-menu-map ROUTE-TEST-SELECTED "right"))
+(define ROUTE-TEST-ZOOMED (browse-menu-map ROUTE-TEST-PANNED "+"))
+(define ROUTE-TEST-VIEW-TILE
+  (coordinates->tile-columns (pick-points-center ROUTE-TEST-POINTS) ROUTE-TEST-ZOOM))
+(check-expect (coordinates->tile-columns (pick-points-center (menu-points ROUTE-TEST-PANNED))
+                                         ROUTE-TEST-ZOOM)
+              (make-posn (add1 (posn-x ROUTE-TEST-VIEW-TILE)) (posn-y ROUTE-TEST-VIEW-TILE)))
+(check-expect (pick-points-zoom (menu-points ROUTE-TEST-ZOOMED)) (add1 ROUTE-TEST-ZOOM))
+(check-expect (pick-points-zoom (menu-points (browse-menu-map ROUTE-TEST-ZOOMED "-")))
+              ROUTE-TEST-ZOOM)
+(check-within (map (lambda (menu) (pick-points-takeoff (menu-points menu)))
+                   (list ROUTE-TEST-PANNED ROUTE-TEST-ZOOMED))
+              (list ROUTE-TEST-DEPARTURE ROUTE-TEST-DEPARTURE) 0.0001)
+(check-within (map (lambda (menu) (pick-points-landing (menu-points menu)))
+                   (list ROUTE-TEST-PANNED ROUTE-TEST-ZOOMED))
+              (list ROUTE-TEST-ARRIVAL ROUTE-TEST-ARRIVAL) 0.0001)
+(check-expect (crop 170 533 1 1 (render-menu (with-route-test-tile ROUTE-TEST-PANNED)))
+              (square 1 "solid" "white"))
+
+(define ROUTE-TEST-LABELED-MENU (render-menu (resize-menu ROUTE-TEST-MENU 1280 800)))
+(check-expect (crop 16 281 217 40 ROUTE-TEST-LABELED-MENU)
+              (place-image/align (text "Departure" 20 "white") 217/2 32 "center" "bottom"
+                                 (rectangle 217 40 "solid" "black")))
+(check-expect (crop 1047 281 217 40 ROUTE-TEST-LABELED-MENU)
+              (place-image/align (text "Arrival" 20 "white") 217/2 32 "center" "bottom"
+                                 (rectangle 217 40 "solid" "black")))
+
 ;; MAP TILES AND ZOOM (mapping.rkt)
 
 (define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test Position
@@ -827,6 +893,26 @@
               (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
 (check-expect (flight-view-aircraft (initial-flight-view CESSNA-172 960 540))
               INITIAL-CONDITION)
+
+;; The cockpit uses the selected departure tile at local position (0, 0).
+(define ROUTE-TEST-FLIGHT
+  (initial-route-flight-view CESSNA-172 960 540 ROUTE-TEST-DEPARTURE ROUTE-TEST-ARRIVAL))
+(check-within (flight-view-departure ROUTE-TEST-FLIGHT) ROUTE-TEST-DEPARTURE 0.0001)
+(check-within (flight-view-arrival (advance-flight ROUTE-TEST-FLIGHT)) ROUTE-TEST-ARRIVAL 0.0001)
+(define ROUTE-TEST-COCKPIT-ZOOM (altitude->zoom 0))
+;; Leave the promise unforced so a wrong tile key cannot start a real download.
+(define ROUTE-TEST-COCKPIT-TILE
+  (make-tile-request (position->tile-url INITIAL-POSITION ROUTE-TEST-DEPARTURE
+                                         ROUTE-TEST-COCKPIT-ZOOM)
+                     (delay #false) (box ROUTE-TEST-TILE)))
+(check-expect
+ (flight-view-map-image
+  (update-flight-map
+   (make-flight-view (flight-view-aircraft ROUTE-TEST-FLIGHT) CESSNA-172 960 540
+                     #true ROUTE-TEST-COCKPIT-TILE map-area
+                     (flight-view-departure ROUTE-TEST-FLIGHT)
+                     (flight-view-arrival ROUTE-TEST-FLIGHT))))
+ (render-map (add_marker_to_map ROUTE-TEST-DEPARTURE 0 ROUTE-TEST-COCKPIT-ZOOM ROUTE-TEST-TILE)))
 
 ;; Free fall and ground contact
 
