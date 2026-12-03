@@ -823,9 +823,10 @@
 
 ;; Initial aircraft
 
-(check-expect (initial-aircraft BOEING-737)
+(check-expect (flight-view-aircraft (initial-flight-view BOEING-737 960 540))
               (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
-(check-expect (initial-aircraft CESSNA-172) INITIAL-CONDITION)
+(check-expect (flight-view-aircraft (initial-flight-view CESSNA-172 960 540))
+              INITIAL-CONDITION)
 
 ;; Free fall and ground contact
 
@@ -860,7 +861,7 @@
   (flight-view-aircraft
    (foldl (lambda (key flight) (control-flight flight key))
           PARKED-VIEW
-          (build-list 13 (lambda (index) "up")))))
+          (make-list 13 "up"))))
  13)
 (check-expect (flight-view-grounded? (advance-flight ROTATION-VIEW)) #false)
 (check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false #false map-area))

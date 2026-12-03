@@ -15,7 +15,8 @@
 |#
 
 (require sludges)
-(require 2htdp/universe)
+(require racket/private/reqprov)
+(require (only-in racket/base [define define-method]))
 (require racket/class)
 (require racket/gui/base)
 (require racket/promise)
@@ -54,11 +55,6 @@
 ;; All airframes start parked at zero altitude, airspeed, and throttle.
 (define INITIAL-CONDITION (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
 
-(: initial-aircraft (Airframe -> Aircraft))
-;; Gives the selected airframe the shared parked starting state.
-(define (initial-aircraft plane-type)
-  INITIAL-CONDITION)
-
 ;; DT : Number
 ;; Advances 1/30 second of simulated flight per tick, requesting 30 ticks/second.
 (define DT (/ 1 30))
@@ -82,7 +78,7 @@
 (: initial-flight-view (Airframe Integer Integer -> FlightView))
 ;; Starts the chosen airframe at rest on the ground in the given viewport.
 (define (initial-flight-view plane-type width height)
-  (make-flight-view (initial-aircraft plane-type) plane-type width height #true #false map-area))
+  (make-flight-view INITIAL-CONDITION plane-type width height #true #false map-area))
 
 (: resize-flight (FlightView Integer Integer -> FlightView))
 ;; Changes the viewport dimensions and preserves the in-flight aircraft state.
@@ -195,8 +191,10 @@
           (define borderless
             (new (class editor-canvas%
                    (super-new)
-                   (define/override (on-char event) (send original on-char event))
-                   (define/override (on-event event) (send original on-event event)))
+                   ;; The GUI calls these overrides through their external names.
+                   (override [_forward-char on-char] [_forward-event on-event])
+                   (define-method (_forward-char event) (send original on-char event))
+                   (define-method (_forward-event event) (send original on-event event)))
                  [parent frame]
                  [style '(no-border no-hscroll no-vscroll deleted)]
                  [horizontal-inset 0]
@@ -209,7 +207,7 @@
       (send borderless focus))))
 
 (provide INITIAL-CONDITION DT)
-(provide initial-aircraft update-world ground-reached?)
+(provide update-world ground-reached?)
 (provide FlightView flight-view? flight-view-aircraft
          initial-flight-view resize-flight advance-flight control-flight
          draw-flight flight-ended?)
