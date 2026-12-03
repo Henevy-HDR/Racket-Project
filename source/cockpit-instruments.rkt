@@ -67,13 +67,7 @@
    (rectangle 960 30 "solid" (make-color 220 240 254))
    (rectangle 960 30 "solid" (make-color 225 242 254))
    (rectangle 960 30 "solid" (make-color 230 245 255))
-<<<<<<< Updated upstream
-   (rectangle 960 30 "solid" (make-color 235 247 255))
-   )
-)
-=======
    (rectangle 960 30 "solid" (make-color 235 247 255))))
->>>>>>> Stashed changes
 
 
 
@@ -214,10 +208,6 @@
          (make-posn 660 120)
          (make-posn 590 120))
    cockpit-canvas)
-<<<<<<< Updated upstream
-)
-=======
->>>>>>> Stashed changes
 
 
 
