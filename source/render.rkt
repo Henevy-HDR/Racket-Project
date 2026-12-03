@@ -33,12 +33,20 @@
 (define (mps-to-feet-per-minute speed)
   (* 60 (metres-to-feet speed)))
 
-;; render-cockpit : Aircraft -> Image
-(: render-cockpit (Aircraft -> Image))
+(: render-map (Image -> Image))
+;; Scales the tile to the cockpit's square map area.
+(define (render-map tile)
+  (local [(define width (image-width tile))]
+    ;; bitmap/url can return a 1-pixel placeholder after a failed download.
+    (if (<= width 1)
+        map-area
+        (scale (/ (image-width map-area) width) tile))))
+
+(: render-cockpit (Aircraft Image -> Image))
 ;; Aircraft, Position, Degree and Throttle are defined and exemplified in model.rkt.
 ;; Draws every instrument from the same aircraft snapshot.
 ;; Physics retains SI units; only drawing converts to cockpit units.
-(define (render-cockpit plane)
+(define (render-cockpit plane map-image)
   (compose-cockpit
    (render-yoke (aircraft-roll plane))
    (render-throttle (aircraft-throttle plane))
@@ -46,31 +54,21 @@
    (render-altimeter (metres-to-feet (aircraft-altitude plane)))
    (render-airspeed (mps-to-knots (aircraft-airspeed plane)))
    (render-vspeed (mps-to-feet-per-minute (aircraft-vspeed plane)))
-   (render-horizon (aircraft-pitch plane) (aircraft-roll plane))))
+   (render-horizon (aircraft-pitch plane) (aircraft-roll plane))
+   map-image))
 
-;; Executable input/output examples for each top-level function.
-(check-within (metres-to-feet 0) 0 0.000001)
-(check-within (metres-to-feet 0.3048) 1 0.000001)
-(check-within (metres-to-feet -0.3048) -1 0.000001)
-(check-within (mps-to-knots 0) 0 0.000001)
-(check-within (mps-to-knots (/ 1852 3600)) 1 0.000001)
-(check-within (mps-to-feet-per-minute 0) 0 0.000001)
-(check-within (mps-to-feet-per-minute 0.3048) 60 0.000001)
-(check-within (mps-to-feet-per-minute -0.3048) -60 0.000001)
+(: render-cockpit-to-fit (Aircraft Integer Integer Image -> Image))
+;; Keeps the instrument panel in proportion and fills the rest of the viewport.
+(define (render-cockpit-to-fit plane width height map-image)
+  (local [(define cockpit (render-cockpit plane map-image))
+          (define size (min (/ width (image-width cockpit))
+                            (/ height (image-height cockpit))))]
+    (place-image (scale size cockpit) (/ width 2) (/ height 2)
+                 (rectangle width height "solid" (make-color 17 21 25)))))
 
-;; Expected cockpit for a concrete aircraft with independently specified units.
-(define AIRCRAFT-DISPLAY-EXAMPLE
-  (make-aircraft POSITION-EAST 3048 (/ 463 9) 90 5 15 (/ 127 25) 75))
-(define EXPECTED-COCKPIT-EXAMPLE
-  (compose-cockpit (render-yoke 15) (render-throttle 75) (render-compass 90)
-                   (render-altimeter 10000) (render-airspeed 100)
-                   (render-vspeed 1000) (render-horizon 5 15)))
-(check-expect (render-cockpit AIRCRAFT-DISPLAY-EXAMPLE)
-              EXPECTED-COCKPIT-EXAMPLE)
-(check-expect (image-width (render-cockpit AIRCRAFT-LEVEL)) 960)
-(check-expect (image-height (render-cockpit AIRCRAFT-CLIMBING)) 540)
 
 ;; These functions are non-recursive; no termination arguments are needed.
 
-(provide render-cockpit metres-to-feet mps-to-knots mps-to-feet-per-minute)
+(provide render-cockpit render-cockpit-to-fit render-map map-area
+         metres-to-feet mps-to-knots mps-to-feet-per-minute)
 

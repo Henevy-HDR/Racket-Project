@@ -2,8 +2,9 @@
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname mapping) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: mapping.rkt
-; Date: 10 Nov
+; Date: 1.12.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+<<<<<<< HEAD
 ; Purpose: implements the logic to load tiles from OSM
 ;          (OpenStreetMap) for a certain coordinate and render
 ;          a map in a tile-sized block format with the aircraft marker
@@ -11,12 +12,17 @@
 ; TODO: (maybe) create a custom struct for tile columns
 ;               break functions into smaller ones (eg the
 ;               x-y ones can be broken into x+y+total)
+=======
+; Purpose: projects flight positions onto OpenStreetMap tiles and loads tiles.
+
+>>>>>>> a3cf2c95484f64551f27f504bdab8a2e6c81fdbd
 
 (require 2htdp/image)
 (require math/base)
 (require net/url)
 (require json)
 (require "model.rkt")
+<<<<<<< HEAD
 
 ; CONSTANTS
 ; Display-settings constants
@@ -30,11 +36,17 @@
 (define red_dot_marker (circle 6 "solid" "red"))
 (define airplane_marker (overlay red_dot_marker (scale 0.05 (bitmap "images/airplane_marker.png"))))
 
+=======
+>>>>>>> a3cf2c95484f64551f27f504bdab8a2e6c81fdbd
 
 ; OSM constants
 (define OSM_base_url "https://tile.openstreetmap.org")
 
 (define image_extension ".png")
+(define MAP-ORIGIN (make-degree-coordinate 11.3465 44.4942))
+;; Local parallel circumference using the WGS 84 equatorial radius in metres.
+(define CIRCUMFERENCE-AT-ORIGIN
+  (* 2 pi 6378137 (cos (degrees->radians (degree-coordinate-y MAP-ORIGIN)))))
 
 ; Open Topo Data (OTD) constants
 (define OTD_head_url "https://api.opentopodata.org/v1/srtm90m?locations=")
@@ -60,16 +72,11 @@
 
 
 (: coordinates->tile-columns (DegreeCoordinate Number -> Posn))
-; converts degree coordinates (longitude and latitude)
-; into tile columns x and y (using Web Mercator tile conversion)
-; formulas:
-; n = 2^z
-; x = floor(n * (lon+180)/360)
-; y = floor(n * (1 - (ln(tan(latr) + sec(latr))/pi) * 1/2)
-; (latr = latitude degrees converted into radians)
+; Projects longitude and latitude to integer Web Mercator tile coordinates.
 
 (define (coordinates->tile-columns coordinates zoom)
   (local [(define n (expt 2 zoom))
+<<<<<<< HEAD
           (define x (degree-coordinate-x coordinates))
           (define y (degrees->radians (degree-coordinate-y coordinates)))]
     (make-posn
@@ -106,6 +113,15 @@
      ))
     )
   )
+=======
+          (define longitude (degree-coordinate-x coordinates))
+          (define latitude (degree-coordinate-y coordinates))
+          ;; Web Mercator wraps longitude and ends short of the poles.
+          (define x (- longitude (* 360 (floor (/ (+ longitude 180) 360)))))
+          (define y (degrees->radians (max -85.051128 (min 85.051128 latitude))))]
+    (make-posn (exact-floor (* n (/ (+ x 180) 360)))
+               (exact-floor (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi)))))))
+>>>>>>> a3cf2c95484f64551f27f504bdab8a2e6c81fdbd
 
 (: get-url (Posn Number -> String))
 ; interpretation: constructs the URL address of 
@@ -115,6 +131,10 @@
   (string-append OSM_base_url "/" (number->string zoom-level) "/"
                  (number->string (posn-x coordinates)) "/"
                  (number->string (posn-y coordinates)) image_extension))
+
+(: position->tile-url (Position DegreeCoordinate Number -> String))
+(define (position->tile-url distance origin zoom)
+  (get-url (coordinates->tile-columns (distance->degree-coord distance origin) zoom) zoom))
 
 (: load-tile-from-url (String -> Image))
 ; returns the tile for a specific OSM's URL 
@@ -137,6 +157,7 @@
                (posn-y (get-tile-pixel-remainder coordinates zoom)) img))
 
 
+<<<<<<< HEAD
 (: altitude->zoom (Number -> Number))
 ; takes altitude (0m <-> +infinity) and
 ; returns a zoom value from 0 to 19
@@ -215,3 +236,18 @@
 (provide add_marker_to_map)
 (provide display_map)
 (provide distance->degree-coord Position DegreeCoordinate)
+=======
+(: altitude->zoom (Number -> Integer))
+;; Treat the single map tile as a 90-degree downward view over flat ground,
+;; so its target width is twice the aircraft's altitude in metres.
+;; At the map's starting latitude, each zoom level halves the tile width.
+(define (altitude->zoom altitude)
+  (local [(define ground-width (* 2 (max 1 altitude)))
+          (define zoom (log (/ CIRCUMFERENCE-AT-ORIGIN ground-width) 2))]
+    (exact-round (max 0 (min 19 zoom)))))
+
+(provide MAP-ORIGIN)
+(provide deg_coordinates->tile)
+(provide altitude->zoom)
+(provide position->tile-url)
+>>>>>>> a3cf2c95484f64551f27f504bdab8a2e6c81fdbd

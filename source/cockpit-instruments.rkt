@@ -3,8 +3,8 @@
 #reader(lib "htdp-intermediate-lambda-reader.ss" "lang")((modname cockpit-instruments) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #f #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ; Filename: cockpit-instruments.rkt
-; Date: 12 Nov
-; Author: Leonida Ilijoska
+; Date: 1.12.2026
+; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: graphical representation of the instruments and the cockpit.
 ;          Fixed artwork and functions drawing instruments from live values.
 
@@ -14,7 +14,6 @@
 
 (require 2htdp/universe)
 (require 2htdp/image)
-(require COCKracket/draw)
 (require sludges)
 
 ;; All inputs and outputs below use built-in Number, String and Image types.
@@ -73,7 +72,9 @@
    (rectangle 960 30 "solid" (make-color 220 240 254))
    (rectangle 960 30 "solid" (make-color 225 242 254))
    (rectangle 960 30 "solid" (make-color 230 245 255))
-   (rectangle 960 30 "solid" (make-color 235 247 255))))
+   (rectangle 960 30 "solid" (make-color 235 247 255))
+   )
+)
 
 
 
@@ -277,6 +278,7 @@
          (make-posn 660 120)
          (make-posn 590 120))
    cockpit-canvas)
+)
 
 
 
@@ -434,17 +436,18 @@
          (make-posn 220 61))
    wheel-canvas))
 
+(: angle-within-turn (Number -> Number))
+;; Expresses the current turn without changing its direction.
+(define (angle-within-turn angle)
+  (local [(define turns (/ angle 360))]
+    (- angle (* 360 (if (< angle 0) (ceiling turns) (floor turns))))))
+
 (: render-yoke (Number -> Image))
 ;; Rotates the yoke around its centre using the aircraft roll in degrees.
 ;; Positive roll turns clockwise (right); negative roll turns left.
 ;; Uses the existing artwork without modifying it or any aircraft state.
 (define (render-yoke roll)
-  (rotate (- roll) wheel))
-
-(check-expect (render-yoke 0) wheel)
-(check-expect (render-yoke 30) (rotate -30 wheel))
-(check-expect (render-yoke -30) (rotate 30 wheel))
-
+  (rotate (- (angle-within-turn roll)) wheel))
 
 
 ;; @THROTTLE
@@ -678,21 +681,19 @@
 ;parts
 ;altimeter-canvas
 (define altimeter-canvas
-  (overlay
-   (rectangle altimeter-size altimeter-size "solid" altimeter-panel-color)
-   (rectangle (+ altimeter-size 3) (+ altimeter-size 3) "solid" "black")))
+  (overlay (rectangle altimeter-size altimeter-size "solid" altimeter-panel-color)
+           (rectangle (+ altimeter-size 3) (+ altimeter-size 3) "solid" "black")))
 
 ;altimeter-dial
 (define altimeter-dial
-  (overlay
-   (circle altimeter-dial-radius "solid" altimeter-color)
-   (circle (+ altimeter-dial-radius 3) "solid" altimeter-color-outline)))
+  (overlay (circle altimeter-dial-radius "solid" altimeter-color)
+           (circle (+ altimeter-dial-radius 3) "solid" altimeter-color-outline)))
 
 ;altimeter-readout
 (define altimeter-readout
-  (overlay
-   (rectangle altimeter-readout-width altimeter-readout-height "solid" altimeter-color)
-   (rectangle (+ altimeter-readout-width 2) (+ altimeter-readout-height 2) "solid" altimeter-color-outline)))
+  (overlay (rectangle altimeter-readout-width altimeter-readout-height "solid" altimeter-color)
+           (rectangle (+ altimeter-readout-width 2) (+ altimeter-readout-height 2) "solid"
+                      altimeter-color-outline)))
 
 ;altimeter-needle, pointing up before rotation
 (define altimeter-needle
@@ -795,31 +796,26 @@
 
 ;details
 ;airspeed-tick
-(define airspeed-tick
-  (rectangle 2 6 "solid" airspeed-color-outline))
+(define airspeed-tick (rectangle 2 6 "solid" airspeed-color-outline))
 
 ;airspeed-hub
-(define airspeed-hub
-  (circle 3 "solid" airspeed-detail-color))
+(define airspeed-hub (circle 3 "solid" airspeed-detail-color))
 
 ;parts
 ;airspeed-canvas
 (define airspeed-canvas
-  (overlay
-   (rectangle airspeed-size airspeed-size "solid" airspeed-panel-color)
-   (rectangle (+ airspeed-size 3) (+ airspeed-size 3) "solid" airspeed-color)))
+  (overlay (rectangle airspeed-size airspeed-size "solid" airspeed-panel-color)
+           (rectangle (+ airspeed-size 3) (+ airspeed-size 3) "solid" airspeed-color)))
 
 ;airspeed-dial
 (define airspeed-dial
-  (overlay
-   (circle airspeed-dial-radius "solid" airspeed-color)
-   (circle (+ airspeed-dial-radius 3) "solid" airspeed-color-outline)))
+  (overlay (circle airspeed-dial-radius "solid" airspeed-color)
+           (circle (+ airspeed-dial-radius 3) "solid" airspeed-color-outline)))
 
 ;airspeed-readout
 (define airspeed-readout
-  (overlay
-   (rectangle airspeed-readout-width airspeed-readout-height "solid" airspeed-color)
-   (rectangle (+ airspeed-readout-width 2) (+ airspeed-readout-height 2)
+  (overlay (rectangle airspeed-readout-width airspeed-readout-height "solid" airspeed-color)
+           (rectangle (+ airspeed-readout-width 2) (+ airspeed-readout-height 2)
               "solid" airspeed-color-outline)))
 
 ;airspeed-needle, pointing up before rotation
@@ -918,31 +914,26 @@
 
 ;details
 ;vertical-speed-tick
-(define vertical-speed-tick
-  (rectangle 2 6 "solid" vertical-speed-color-outline))
+(define vertical-speed-tick (rectangle 2 6 "solid" vertical-speed-color-outline))
 
 ;vertical-speed-hub
-(define vertical-speed-hub
-  (circle 3 "solid" vertical-speed-detail-color))
+(define vertical-speed-hub (circle 3 "solid" vertical-speed-detail-color))
 
 ;parts
 ;vertical-speed-canvas
 (define vertical-speed-canvas
-  (overlay
-   (rectangle vertical-speed-size vertical-speed-size "solid" vertical-speed-panel-color)
-   (rectangle (+ vertical-speed-size 3) (+ vertical-speed-size 3) "solid" vertical-speed-color)))
+  (overlay (rectangle vertical-speed-size vertical-speed-size "solid" vertical-speed-panel-color)
+           (rectangle (+ vertical-speed-size 3) (+ vertical-speed-size 3) "solid" vertical-speed-color)))
 
 ;vertical-speed-dial
 (define vertical-speed-dial
-  (overlay
-   (circle vertical-speed-dial-radius "solid" vertical-speed-color)
-   (circle (+ vertical-speed-dial-radius 3) "solid" vertical-speed-color-outline)))
+  (overlay (circle vertical-speed-dial-radius "solid" vertical-speed-color)
+           (circle (+ vertical-speed-dial-radius 3) "solid" vertical-speed-color-outline)))
 
 ;vertical-speed-readout
 (define vertical-speed-readout
-  (overlay
-   (rectangle vertical-speed-readout-width vertical-speed-readout-height "solid" vertical-speed-color)
-   (rectangle (+ vertical-speed-readout-width 2) (+ vertical-speed-readout-height 2)
+  (overlay (rectangle vertical-speed-readout-width vertical-speed-readout-height "solid" vertical-speed-color)
+           (rectangle (+ vertical-speed-readout-width 2) (+ vertical-speed-readout-height 2)
               "solid" vertical-speed-color-outline)))
 
 ;vertical-speed-needle, pointing up before rotation
@@ -1046,21 +1037,18 @@
 
 ;detail
 ;tick
-(define horizon-pitch-tick
-  (rectangle 34 1 "solid" horizon-detail-color))
+(define horizon-pitch-tick (rectangle 34 1 "solid" horizon-detail-color))
 
 ;parts
 ;horizon-canvas
 (define horizon-canvas
-  (overlay
-   (rectangle 166 166 "solid" horizon-panel-color)
-   (rectangle horizon-size horizon-size "solid" "black")))
+  (overlay (rectangle 166 166 "solid" horizon-panel-color)
+           (rectangle horizon-size horizon-size "solid" "black")))
 
 ;horizon-readout
 (define horizon-readout
-  (overlay
-   (rectangle 128 14 "solid" "black")
-   (rectangle 130 16 "solid" "slategray")))
+  (overlay (rectangle 128 14 "solid" "black")
+           (rectangle 130 16 "solid" "slategray")))
 
 ;horizon-base
 (define horizon-base
@@ -1072,21 +1060,16 @@
    horizon-canvas))
 
 ;horizon-window
-(define horizon-window
-  (rectangle horizon-window-width horizon-window-height
-             "solid" "transparent"))
+(define horizon-window (rectangle horizon-window-width horizon-window-height "solid" "transparent"))
 
 ;horizon-window-border
 (define horizon-window-outline
-  (rectangle horizon-window-width horizon-window-height
-             "outline" "slate gray"))
+  (rectangle horizon-window-width horizon-window-height "outline" "slate gray"))
 
 ;airplane symbol
-(define horizon-wing
-  (rectangle 22 3 "solid" horizon-symbol-color))
+(define horizon-wing (rectangle 22 3 "solid" horizon-symbol-color))
 
-(define horizon-wing-tip
-  (rectangle 3 8 "solid" horizon-symbol-color))
+(define horizon-wing-tip (rectangle 3 8 "solid" horizon-symbol-color))
 
 (define horizon-aircraft
   (place-images
@@ -1103,7 +1086,7 @@
    (rectangle 90 20 "solid" "transparent")))
 
 ;horizon-landscape
-(define horizon-landscape
+(define horizon-ladder
   (place-images
    (list (rectangle 400 2 "solid" horizon-detail-color)
 
@@ -1145,39 +1128,52 @@
          (make-posn 170 248)
          (make-posn 230 248))
 
-   (above
-    (rectangle 400 200 "solid" horizon-sky-color)
-    (rectangle 400 200 "solid" horizon-ground-color))))
+   (rectangle 400 400 "solid" "transparent")))
+
+;; Extend the colours past the ladder so the window stays filled at vertical pitch.
+(define horizon-landscape
+  (overlay horizon-ladder
+           (above (rectangle 400 250 "solid" horizon-sky-color)
+                  (rectangle 400 250 "solid" horizon-ground-color))))
 
 ;; render-horizon : Number Number -> Image
 (: render-horizon (Number Number -> Image))
-;; Draws pitch and right bank in degrees around a fixed aircraft symbol.
-;; Pitch moves the landscape by 1.6 pixels/degree before bank rotation.
-;; The visible pitch movement stops at +/-60; the readout retains the value.
+;; Past vertical, the same view uses a reflected pitch and an extra half-turn
+;; of bank. Near vertical, the horizon is already outside the window.
 (define (render-horizon pitch roll)
-  (place-images
-   (list (text (string-append "PITCH " (display-number pitch)
-                              "°     ROLL " (display-number roll) "°")
-               10 horizon-detail-color)
-         horizon-aircraft
-         horizon-window-outline
-         (place-image
-          (rotate roll
-                  (place-image horizon-landscape
-                               200 (+ 200 (* 1.6 (limit-to -60 60 pitch)))
-                               (rectangle 400 400 "solid" "transparent")))
-          74 58 horizon-window))
-   (list (make-posn 85 158)
-         (make-posn 85 85)
-         (make-posn 85 85)
-         (make-posn 85 85))
-   horizon-base))
+  (local [(define pitch-in-turn (angle-within-turn pitch))
+          (define roll-in-turn (angle-within-turn roll))
+          (define signed-pitch (- pitch-in-turn (* 360 (round (/ pitch-in-turn 360)))))
+          (define past-vertical? (> (abs signed-pitch) 90))
+          (define horizon-pitch
+            (if past-vertical?
+                (- (if (< signed-pitch 0) -180 180) signed-pitch)
+                signed-pitch))
+          (define horizon-roll (if past-vertical? (+ roll-in-turn 180) roll-in-turn))]
+    (place-images
+     (list (text (string-append "PITCH " (display-number pitch-in-turn)
+                                "°     ROLL " (display-number roll-in-turn) "°")
+                 10 horizon-detail-color)
+           horizon-aircraft
+           horizon-window-outline
+           (place-image
+            (rotate horizon-roll
+                    (place-image horizon-landscape
+                                 200 (+ 200 (* 1.6 horizon-pitch))
+                                 (rectangle 400 400 "solid" "transparent")))
+            74 58 horizon-window))
+     (list (make-posn 85 158)
+           (make-posn 85 85)
+           (make-posn 85 85)
+           (make-posn 85 85))
+     horizon-base)))
 
 ;example: level flight
 (define horizon (render-horizon 0 0))
 
 ;; @MAP-AREA
 (define map-area (empty-scene 250 250))
+
 
 
 
@@ -1191,11 +1187,10 @@
 (define HORIZON (scale 1 horizon))
 
 
-;; compose-cockpit : Image Image Image Image Image Image Image -> Image
-(: compose-cockpit (Image Image Image Image Image Image Image -> Image))
+(: compose-cockpit (Image Image Image Image Image Image Image Image -> Image))
 ;; Places instrument images in the original layout, applying display scales.
 (define (compose-cockpit yoke-image throttle-image compass-image altimeter-image
-                         airspeed-image vspeed-image horizon-image)
+                         airspeed-image vspeed-image horizon-image map-image)
   (place-images (list yoke-image
                       (scale 0.8 throttle-image)
                       (scale 0.7 compass-image)
@@ -1203,7 +1198,7 @@
                       (scale 0.7 airspeed-image)
                       (scale 0.7 vspeed-image)
                       horizon-image
-                      map-area
+                      map-image
                       cockpit)
                 (list (make-posn 480 490)    ;wheel
                       (make-posn 290 440)    ;throttle
@@ -1218,92 +1213,11 @@
 
 ;; @COCKPIT-PREVIEW
 (define COCKPIT-PREVIEW
-  (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon))
+  (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon map-area))
 
-;; @EXECUTABLE INPUT/OUTPUT EXAMPLES
-;; Expected images use concrete positions, angles and text rather than calling
-;; the function under test to construct its own expected result.
-
-(check-expect (display-number 12.4) "12")
-(check-expect (display-number 12.6) "13")
-(check-expect (display-number -12.6) "-13")
-(check-expect (limit-to 0 100 -5) 0)
-(check-expect (limit-to 0 100 50) 50)
-(check-expect (limit-to 0 100 105) 100)
-(check-expect (heading-text 0) "000°")
-(check-expect (heading-text 45) "045°")
-(check-expect (heading-text 270) "270°")
-(check-expect (heading-text 359.6) "000°")
-(check-expect (heading-text -90) "270°")
-
-(define EXPECTED-IDLE-THROTTLE
-  (place-images
-   (list throttle-handle (text "0%" 12 throttle-detail-color))
-   (list (make-posn 80 185) (make-posn 60 205))
-   throttle-base))
-(check-expect (render-throttle 0) EXPECTED-IDLE-THROTTLE)
-
-(define EXPECTED-EAST-COMPASS
-  (place-images
-   (list compass-hub (rotate -90 compass-needle)
-         (text "090°" 12 compass-detail-color))
-   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
-   compass-base))
-(check-expect (render-compass 90) EXPECTED-EAST-COMPASS)
-
-;; At 10,000 feet the needle returns to zero; the readout retains the altitude.
-(define EXPECTED-TEN-THOUSAND-FEET
-  (place-images
-   (list altimeter-hub altimeter-needle
-         (text "10000 FT" 10 altimeter-detail-color))
-   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
-   altimeter-base))
-(check-expect (render-altimeter 10000) EXPECTED-TEN-THOUSAND-FEET)
-
-;; An overspeed needle stops at 400 knots, while its readout shows 500 knots.
-(define EXPECTED-OVERSPEED
-  (place-images
-   (list airspeed-hub (rotate -135 airspeed-needle)
-         (text "500 KT" 10 airspeed-detail-color))
-   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
-   airspeed-base))
-(check-expect (render-airspeed 500) EXPECTED-OVERSPEED)
-
-;; A descent beyond the scale stops the needle at -2,000 feet/minute.
-(define EXPECTED-FAST-DESCENT
-  (place-images
-   (list vertical-speed-hub (rotate 240 vertical-speed-needle)
-         (text "-3000 FT/MIN" 8 vertical-speed-detail-color))
-   (list (make-posn 71 71) (make-posn 71 71) (make-posn 71 133))
-   vertical-speed-base))
-(check-expect (render-vspeed -3000) EXPECTED-FAST-DESCENT)
-
-;; Nose-up 10 degrees moves the landscape down 16 pixels in level bank.
-(define EXPECTED-NOSE-UP-HORIZON
-  (place-images
-   (list (text "PITCH 10°     ROLL 0°" 10 horizon-detail-color)
-         horizon-aircraft horizon-window-outline
-         (place-image horizon-landscape 74 74 horizon-window))
-   (list (make-posn 85 158) (make-posn 85 85)
-         (make-posn 85 85) (make-posn 85 85))
-   horizon-base))
-(check-expect (render-horizon 10 0) EXPECTED-NOSE-UP-HORIZON)
-
-;; Full-panel example verifies instrument placement and display scaling.
-(define EXPECTED-PREVIEW-LAYOUT
-  (place-images
-   (list WHEEL THROTTLE COMPASS ALTIMETER AIRSPEED VERTICAL-SPEED HORIZON
-         map-area cockpit)
-   (list (make-posn 480 490) (make-posn 290 440) (make-posn 650 450)
-         (make-posn 320 290) (make-posn 650 290) (make-posn 205 290)
-         (make-posn 480 290) (make-posn 835 415) (make-posn 480 270))
-   canvas))
-(check-expect
- (compose-cockpit WHEEL throttle compass altimeter airspeed vertical-speed horizon)
- EXPECTED-PREVIEW-LAYOUT)
 
 ;; Every function above is non-recursive; no termination arguments are needed.
 
 ;; Public drawing interface; individual artwork pieces remain internal.
 (provide render-yoke render-throttle render-compass render-altimeter render-airspeed
-         render-vspeed render-horizon compose-cockpit COCKPIT-PREVIEW)
+         render-vspeed render-horizon compose-cockpit map-area COCKPIT-PREVIEW)

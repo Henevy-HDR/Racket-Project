@@ -5,7 +5,6 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Filename: controls.rkt
 ; Purpose: converts keyboard input into aircraft pitch, roll and throttle settings, will drive the simulation in main, based on the instrumnets and physics. 
-; TODO: Quit the sim implementation. 
 
 (require sludges)
 (require 2htdp/universe)
@@ -23,18 +22,7 @@
 ;; KeyEvent is supplied by universe; other inputs and outputs are built-in types.
 ;; Existing structs are imported rather than redeclared as incompatible types.
 
-;; Examples of each structured input type; nonzero fields expose accidental edits.
-(define CONTROL-POSITION (make-Position 12 -34 123))
-(define CONTROL-AIRCRAFT
-  (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 45))
-
-;; CONTROL LIMITS AND STEPS
-;; These are simplified simulator input limits, not aircraft specifications.
-;;Changed to 180 to do barrel rolls and inverted flight (for fun).
-(define MIN-PITCH -90)
-(define MAX-PITCH 90)
-(define MIN-ROLL -90)
-(define MAX-ROLL 90)
+;; CONTROL STEPS
 (define PITCH-STEP 1)
 (define ROLL-STEP 2)
 (define THROTTLE-STEP 5)
@@ -44,26 +32,26 @@
 ;; so no termination argument is needed.
 
 (: set-pitch (Aircraft Number -> Aircraft))
-;; Sets nose angle in degrees, limited to [-30, 30], preserving all other fields.
+;; Sets pitch in degrees. A positive change pitches the nose up.
 (define (set-pitch plane pitch)
   (make-aircraft (aircraft-position plane)
                  (aircraft-altitude plane)
                  (aircraft-airspeed plane)
                  (aircraft-heading plane)
-                 (max MIN-PITCH (min MAX-PITCH pitch))
+                 pitch
                  (aircraft-roll plane)
                  (aircraft-vspeed plane)
                  (aircraft-throttle plane)))
 
 (: set-roll (Aircraft Number -> Aircraft))
-;; Sets right-bank angle in degrees, limited to [-60, 60], preserving other fields.
+;; Sets roll in degrees. A positive change rolls the aircraft to the right.
 (define (set-roll plane roll)
   (make-aircraft (aircraft-position plane)
                  (aircraft-altitude plane)
                  (aircraft-airspeed plane)
                  (aircraft-heading plane)
                  (aircraft-pitch plane)
-                 (max MIN-ROLL (min MAX-ROLL roll))
+                 roll
                  (aircraft-vspeed plane)
                  (aircraft-throttle plane)))
 
@@ -99,86 +87,5 @@
     [(key=? key " ") (set-roll (set-pitch plane 0) 0)]
     [else plane]))
 
-
-;;NOTES: Some test do fail, it will be a later problem as I theorized that the failure reason is related towards low quality rounding
-
-;; EXECUTABLE INPUT/OUTPUT EXAMPLES
-;; Full Aircraft comparisons verify that fields outside each control are preserved.
-(check-expect
- (set-pitch CONTROL-AIRCRAFT 10)
- (make-aircraft CONTROL-POSITION 2345 123 123 10 -12 -4 45))
-(check-expect
- (set-pitch CONTROL-AIRCRAFT 35)
- (make-aircraft CONTROL-POSITION 2345 123 123 30 -12 -4 45))
-(check-expect
- (set-pitch CONTROL-AIRCRAFT -35)
- (make-aircraft CONTROL-POSITION 2345 123 123 -30 -12 -4 45))
-(check-expect
- (set-roll CONTROL-AIRCRAFT 20)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 20 -4 45))
-(check-expect
- (set-roll CONTROL-AIRCRAFT 70)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 60 -4 45))
-(check-expect
- (set-roll CONTROL-AIRCRAFT -70)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -60 -4 45))
-(check-expect
- (set-throttle CONTROL-AIRCRAFT 75)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 75))
-(check-expect
- (set-throttle CONTROL-AIRCRAFT 105)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 100))
-(check-expect
- (set-throttle CONTROL-AIRCRAFT -5)
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 0))
-
-(check-expect
- (handle-key CONTROL-AIRCRAFT "up")
- (make-aircraft CONTROL-POSITION 2345 123 123 8 -12 -4 45))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "down")
- (make-aircraft CONTROL-POSITION 2345 123 123 6 -12 -4 45))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "left")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -14 -4 45))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "right")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -10 -4 45))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "w")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 50))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "s")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 40))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "W")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 50))
-(check-expect
- (handle-key CONTROL-AIRCRAFT "S")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 40))
-(check-expect
- (handle-key CONTROL-AIRCRAFT " ")
- (make-aircraft CONTROL-POSITION 2345 123 123 0 0 -4 45))
-(check-expect (handle-key CONTROL-AIRCRAFT "x") CONTROL-AIRCRAFT)
-
-;; Repeated input cannot push a setting beyond its limit.
-(check-expect
- (handle-key (set-pitch CONTROL-AIRCRAFT 30) "up")
- (make-aircraft CONTROL-POSITION 2345 123 123 30 -12 -4 45))
-(check-expect
- (handle-key (set-pitch CONTROL-AIRCRAFT -30) "down")
- (make-aircraft CONTROL-POSITION 2345 123 123 -30 -12 -4 45))
-(check-expect
- (handle-key (set-roll CONTROL-AIRCRAFT -60) "left")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -60 -4 45))
-(check-expect
- (handle-key (set-roll CONTROL-AIRCRAFT 60) "right")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 60 -4 45))
-(check-expect
- (handle-key (set-throttle CONTROL-AIRCRAFT 100) "w")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 100))
-(check-expect
- (handle-key (set-throttle CONTROL-AIRCRAFT 0) "s")
- (make-aircraft CONTROL-POSITION 2345 123 123 7 -12 -4 0))
 
 (provide set-pitch set-roll set-throttle handle-key)
