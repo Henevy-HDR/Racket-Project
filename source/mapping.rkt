@@ -121,3 +121,4 @@
 (provide altitude->zoom)
 (provide position->tile-url)
 (provide add_marker_to_map distance->degree-coord)
+(provide coordinates->tile-columns get-tile-pixel-remainder)

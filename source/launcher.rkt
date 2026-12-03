@@ -13,6 +13,7 @@
 (require "model.rkt")
 (require "main.rkt")
 (require "launcher-menu.rkt")
+(require "map_point_picker.rkt")
 
 ;; The menu, flight, and crash sequence share a single fullscreen window.
 (define-type SimulatorWorld (mixed Menu FlightScene))
@@ -20,10 +21,12 @@
 (: choose-flight (Menu KeyEvent -> SimulatorWorld))
 ;; Starts the chosen flight at the menu's viewport size when a listed key is pressed.
 (define (choose-flight menu key)
-  (local [(define chosen (airframe-for-key key))]
+  (local [(define chosen (airframe-for-key key))
+          (define points (menu-points menu))]
     (if (airframe? chosen)
-        (initial-flight-view chosen (menu-width menu) (menu-height menu))
-        menu)))
+        (initial-route-flight-view chosen (menu-width menu) (menu-height menu)
+                                   (pick-points-takeoff points) (pick-points-landing points))
+        (browse-menu-map menu key))))
 
 (: resize-simulator (SimulatorWorld Integer Integer -> SimulatorWorld))
 ;; Sets the initial viewport. A crash scene already has its frozen cockpit image.
@@ -53,6 +56,10 @@
               (cond [(key=? key "escape") (stop-with world)]
                     [(menu? world) (choose-flight world key)]
                     [else (control-flight-scene world key)])))
+    (on-mouse (lambda (world x y event)
+                (if (and (menu? world) (mouse=? event "button-down"))
+                    (select-menu-point world x y)
+                    world)))
     (to-draw draw-simulator)
     (close-on-stop #true)))
 

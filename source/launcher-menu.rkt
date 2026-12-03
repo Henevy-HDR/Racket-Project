@@ -6,7 +6,12 @@
 
 (require sludges)
 (require 2htdp/image)
+(require racket/promise)
+(require racket/private/reqprov)
+(require (only-in racket/base with-handlers exn:fail?))
 (require "model.rkt")
+(require "mapping.rkt")
+(require "map_point_picker.rkt")
 
 ;; A MenuOption pairs an airframe with its thumbnail in the selection grid.
 (define-struct menu-option ([airframe Airframe] [silhouette Image]))
@@ -32,9 +37,8 @@
 ;; and the nearest edge of the aircraft grid, with (0, 0) at the top left.
 ;; Top and left edges are inclusive. Bottom and right edges are exclusive.
 (define DEPARTURE-TOP-LEFT (make-posn 16 321))
-(define DEPARTURE-BOTTOM-RIGHT (make-posn 233 538))
 (define ARRIVAL-TOP-LEFT (make-posn 1047 321))
-(define ARRIVAL-BOTTOM-RIGHT (make-posn 1264 538))
+(define ROUTE-SQUARE-SIZE 217)
 
 (define OPTION-WIDTH 450)
 (define OPTION-HEIGHT 74)
@@ -83,35 +87,44 @@
            (build-list (length MENU-OPTIONS) option-position))
    (rectangle DESIGN-WIDTH DESIGN-HEIGHT "solid" "transparent")))
 
-(: place-route-square (Posn Posn Number Number Image -> Image))
-;; Scales the design bounds, adds the horizontal offset, and rounds the position
-;; and dimensions to scene pixels. The opposite corner is (x + width, y + height).
-(define (place-route-square top-left bottom-right size x-offset scene)
-  (local [(define x (round (+ (* size (posn-x top-left)) x-offset)))
-          (define y (round (+ (/ (image-height scene) 2)
-                             (* size (- (posn-y top-left) (/ DESIGN-HEIGHT 2))))))
-          (define width (round (* size (- (posn-x bottom-right) (posn-x top-left)))))
-          (define height (round (* size (- (posn-y bottom-right) (posn-y top-left)))))
+(define-struct route-square ([x Number] [y Number] [side Number]))
+
+(: menu-route-square (Menu Boolean -> RouteSquare))
+;; Drawing and clicks use these same fullscreen bounds.
+(define (menu-route-square menu departure?)
+  (local [(define size (menu-size menu))
+          (define extra-width (- (menu-width menu) (* size DESIGN-WIDTH)))
+          (define top-left (if departure? DEPARTURE-TOP-LEFT ARRIVAL-TOP-LEFT))
+          (define x-offset (* extra-width (if departure? 1/4 3/4)))]
+    (make-route-square (round (+ (* size (posn-x top-left)) x-offset))
+                       (round (+ (/ (menu-height menu) 2)
+                                 (* size (- (posn-y top-left) (/ DESIGN-HEIGHT 2)))))
+                       (round (* size ROUTE-SQUARE-SIZE)))))
+
+(: place-route-square (RouteSquare (mixed Boolean Image) DegreeCoordinate PickPoints Image -> Image))
+(define (place-route-square bounds tile selected points scene)
+  (local [(define side (route-square-side bounds))
           (define panel
-            (overlay (rectangle (max 0 (- width 2)) (max 0 (- height 2))
-                                "solid" (make-color 15 21 27))
-                     (rectangle width height "solid" (make-color 66 83 97))))]
-    (place-image/align panel x y "left" "top" scene)))
+            (if (or (false? tile) (= side 0))
+                (square side "solid" (make-color 15 21 27))
+                (local [(define zoom (pick-points-zoom points))
+                        (define view (coordinates->tile-columns (pick-points-center points) zoom))
+                        (define scaled-tile (scale (/ side (image-width tile)) tile))]
+                  (if (equal? view (coordinates->tile-columns selected zoom))
+                      (local [(define pixel (get-tile-pixel-remainder selected zoom))]
+                        (place-image (circle 4 "solid" "red")
+                                     (* side (/ (posn-x pixel) 256))
+                                     (* side (/ (posn-y pixel) 256))
+                                     scaled-tile))
+                      scaled-tile))))]
+    (place-image/align (overlay (square side "outline" (make-color 66 83 97)) panel)
+                       (route-square-x bounds) (route-square-y bounds) "left" "top" scene)))
 
 (: menu-foreground-at-size (Integer Integer Number -> Image))
-;; Builds the foreground with each square centered in the space beside the grid.
+;; Sizes the static aircraft grid and title.
 (define (menu-foreground-at-size width height size)
-  (local [(define extra-width (- width (* size DESIGN-WIDTH)))
-          ;; Split the extra width between the two side gaps and center
-          ;; each square within its expanded gap.
-          (define departure-offset (/ extra-width 4))
-          (define arrival-offset (- extra-width departure-offset))
-          (define foreground
-            (place-image (scale size MENU-FOREGROUND) (/ width 2) (/ height 2)
-                         (rectangle width height "solid" "transparent")))]
-    (place-route-square ARRIVAL-TOP-LEFT ARRIVAL-BOTTOM-RIGHT size arrival-offset
-                        (place-route-square DEPARTURE-TOP-LEFT DEPARTURE-BOTTOM-RIGHT
-                                            size departure-offset foreground))))
+  (place-image (scale size MENU-FOREGROUND) (/ width 2) (/ height 2)
+               (rectangle width height "solid" "transparent")))
 
 ;; A Flyby describes one looping background pass. The sprite includes its trail.
 ;; ticks is the cycle duration and offset staggers the start, both in ticks.
@@ -177,24 +190,76 @@
 ;; A Menu stores the animation tick, viewport dimensions in scene units, and
 ;; the scale and cached foreground image for that viewport.
 (define-struct menu ([tick Integer] [width Integer] [height Integer]
-                    [size Number] [foreground Image]))
+                    [size Number] [foreground Image] [points PickPoints]
+                    [tile-download (mixed Boolean (predicate promise?))]))
 
 (define INITIAL-MENU
   (make-menu 0 DESIGN-WIDTH DESIGN-HEIGHT 1
-             (menu-foreground-at-size DESIGN-WIDTH DESIGN-HEIGHT 1)))
+             (menu-foreground-at-size DESIGN-WIDTH DESIGN-HEIGHT 1)
+             INITIAL-PICK-POINTS #false))
 
 (: resize-menu (Menu Integer Integer -> Menu))
 ;; Fits the foreground to the new viewport while preserving the animation tick.
 (define (resize-menu menu width height)
   (local [(define size (min (/ width DESIGN-WIDTH) (/ height DESIGN-HEIGHT)))]
     (make-menu (menu-tick menu) width height size
-               (menu-foreground-at-size width height size))))
+               (menu-foreground-at-size width height size)
+               (menu-points menu) (menu-tile-download menu))))
 
 (: advance-menu (Menu -> Menu))
-;; Advances the background animation by one tick.
+;; Advances the animation and starts the shared tile download when the view changes.
 (define (advance-menu menu)
   (make-menu (add1 (menu-tick menu)) (menu-width menu) (menu-height menu)
-             (menu-size menu) (menu-foreground menu)))
+             (menu-size menu) (menu-foreground menu) (menu-points menu)
+             (if (false? (menu-tile-download menu))
+                 (delay/thread
+                  (with-handlers ([exn:fail? (lambda (_) #false)])
+                    (deg_coordinates->tile (make-Position 0 0 0)
+                                           (pick-points-center (menu-points menu))
+                                           (pick-points-zoom (menu-points menu)))))
+                 (menu-tile-download menu))))
+
+(: menu-map-tile (Menu -> (mixed Boolean Image)))
+(define (menu-map-tile menu)
+  (local [(define download (menu-tile-download menu))]
+    (if (and (promise? download) (promise-forced? download))
+        (local [(define tile (force download))]
+          (if (and (image? tile) (> (image-width tile) 1)) tile #false))
+        #false)))
+
+(: browse-menu-map (Menu String -> Menu))
+(define (browse-menu-map menu key)
+  (local [(define points (handle-key (menu-points menu) key))
+          (define download (menu-tile-download menu))]
+    (if (or (equal? points (menu-points menu))
+            (and (promise? download) (not (promise-forced? download))))
+        menu
+        (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
+                   (menu-size menu) (menu-foreground menu) points #false))))
+
+(: route-square-contains? (RouteSquare Number Number -> Boolean))
+(define (route-square-contains? bounds x y)
+  (local [(define left (route-square-x bounds))
+          (define top (route-square-y bounds))
+          (define side (route-square-side bounds))]
+    (and (<= left x) (< x (+ left side))
+         (<= top y) (< y (+ top side)))))
+
+(: select-menu-point (Menu Number Number -> Menu))
+(define (select-menu-point menu x y)
+  (local [(define left (menu-route-square menu #true))
+          (define right (menu-route-square menu #false))
+          (define departure? (route-square-contains? left x y))
+          (define bounds (if departure? left right))]
+    (if (and (image? (menu-map-tile menu))
+             (or departure? (route-square-contains? right x y)))
+        (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
+                   (menu-size menu) (menu-foreground menu)
+                   (handle-mouse (menu-points menu) departure?
+                                 (/ (- x (route-square-x bounds)) (route-square-side bounds))
+                                 (/ (- y (route-square-y bounds)) (route-square-side bounds)))
+                   (menu-tile-download menu))
+        menu)))
 
 (: airframe-for-key (String -> (Maybe Airframe)))
 ;; Looks up the aircraft for a displayed number key. Other keys yield #false.
@@ -213,8 +278,14 @@
           (define sky
             (foldl (lambda (pass scene) (place-flyby pass (menu-tick menu) (menu-size menu) scene))
                    (rectangle width height "solid" "black")
-                   FLYBYS))]
-    (place-image (menu-foreground menu) (/ width 2) (/ height 2) sky)))
+                   FLYBYS))
+          (define foreground (place-image (menu-foreground menu) (/ width 2) (/ height 2) sky))
+          (define tile (menu-map-tile menu))
+          (define points (menu-points menu))]
+    (place-route-square (menu-route-square menu #false) tile (pick-points-landing points) points
+                        (place-route-square (menu-route-square menu #true) tile
+                                            (pick-points-takeoff points) points foreground))))
 
 (provide Menu menu? INITIAL-MENU menu-width menu-height
          resize-menu advance-menu airframe-for-key render-menu)
+(provide menu-points select-menu-point browse-menu-map)

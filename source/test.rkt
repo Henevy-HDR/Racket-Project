@@ -852,7 +852,7 @@
 (define PARKED-VIEW (initial-flight-view CESSNA-172 960 540))
 (define ROTATION-VIEW
   (make-flight-view (make-aircraft INITIAL-POSITION 0 42 0 8 0 0 100)
-                    CESSNA-172 960 540 #true #false map-area))
+                    CESSNA-172 960 540 #true #false map-area MAP-ORIGIN MAP-ORIGIN))
 (check-expect (flight-ended? (advance-flight PARKED-VIEW)) #false)
 (check-expect (flight-view-aircraft (control-flight PARKED-VIEW "right")) INITIAL-CONDITION)
 (check-expect (aircraft-pitch (flight-view-aircraft (control-flight PARKED-VIEW "down"))) -1)
@@ -864,5 +864,6 @@
           (make-list 13 "up"))))
  13)
 (check-expect (flight-view-grounded? (advance-flight ROTATION-VIEW)) #false)
-(check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false #false map-area))
+(check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false #false map-area
+                                             MAP-ORIGIN MAP-ORIGIN))
               #true)

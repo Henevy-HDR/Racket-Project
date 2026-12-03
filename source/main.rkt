@@ -44,7 +44,8 @@
 (define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
                            [width Integer] [height Integer] [grounded? Boolean]
                            [map-request (mixed Boolean TileRequest)]
-                           [map-image Image]))
+                           [map-image Image]
+                           [departure DegreeCoordinate] [arrival DegreeCoordinate]))
 
 ;; A FlightScene is a takeoff roll, airborne flight, or crash sequence.
 (define-type FlightScene (mixed FlightView Crash))
@@ -78,14 +79,20 @@
 (: initial-flight-view (Airframe Integer Integer -> FlightView))
 ;; Starts the chosen airframe at rest on the ground in the given viewport.
 (define (initial-flight-view plane-type width height)
-  (make-flight-view INITIAL-CONDITION plane-type width height #true #false map-area))
+  (initial-route-flight-view plane-type width height MAP-ORIGIN MAP-ORIGIN))
+
+(: initial-route-flight-view (Airframe Integer Integer DegreeCoordinate DegreeCoordinate -> FlightView))
+(define (initial-route-flight-view plane-type width height departure arrival)
+  (make-flight-view INITIAL-CONDITION plane-type width height #true #false map-area
+                    departure arrival))
 
 (: resize-flight (FlightView Integer Integer -> FlightView))
 ;; Changes the viewport dimensions and preserves the in-flight aircraft state.
 (define (resize-flight flight width height)
   (make-flight-view (flight-view-aircraft flight) (flight-view-airframe flight)
                     width height (flight-view-grounded? flight)
-                    (flight-view-map-request flight) (flight-view-map-image flight)))
+                    (flight-view-map-request flight) (flight-view-map-image flight)
+                    (flight-view-departure flight) (flight-view-arrival flight)))
 
 (: advance-flight (FlightView -> FlightView))
 ;; Applies the ground constraint until the physics produces positive altitude.
@@ -98,7 +105,8 @@
                 (update-world plane-type plane)))]
     (make-flight-view next plane-type (flight-view-width flight) (flight-view-height flight)
                       (and grounded? (ground-reached? next))
-                      (flight-view-map-request flight) (flight-view-map-image flight))))
+                      (flight-view-map-request flight) (flight-view-map-image flight)
+                      (flight-view-departure flight) (flight-view-arrival flight))))
 
 (: control-flight (FlightView KeyEvent -> FlightView))
 ;; Applies flight controls. The wheels keep the wings level on the ground.
@@ -108,15 +116,17 @@
           (define plane (if grounded? (set-roll controlled 0) controlled))]
     (make-flight-view plane (flight-view-airframe flight)
                       (flight-view-width flight) (flight-view-height flight)
-                      grounded? (flight-view-map-request flight) (flight-view-map-image flight))))
+                      grounded? (flight-view-map-request flight) (flight-view-map-image flight)
+                      (flight-view-departure flight) (flight-view-arrival flight))))
 
 (: update-flight-map (FlightView -> FlightView))
 ;; Request one tile at a time. A new tile or zoom replaces the previous image.
 (define (update-flight-map flight)
   (local [(define plane (flight-view-aircraft flight))
           (define position (aircraft-position plane))
+          (define departure (flight-view-departure flight))
           (define zoom (altitude->zoom (aircraft-altitude plane)))
-          (define key (position->tile-url position MAP-ORIGIN zoom))
+          (define key (position->tile-url position departure zoom))
           (define previous (flight-view-map-request flight))
           (define request
             (if (or (false? previous)
@@ -126,7 +136,7 @@
                   (make-tile-request
                    key
                    (delay/thread
-                    (set-box! image (deg_coordinates->tile position MAP-ORIGIN zoom)))
+                    (set-box! image (deg_coordinates->tile position departure zoom)))
                    image))
                 previous))
           (define tile
@@ -139,8 +149,9 @@
                       (if (false? tile)
                           map-area
                           (render-map
-                           (add_marker_to_map (distance->degree-coord position MAP-ORIGIN)
-                                              (- (aircraft-heading plane)) zoom tile))))))
+                           (add_marker_to_map (distance->degree-coord position departure)
+                                              (- (aircraft-heading plane)) zoom tile)))
+                      departure (flight-view-arrival flight))))
 
 (: draw-flight (FlightView -> Image))
 ;; Renders the current aircraft's instruments in the fullscreen viewport.
@@ -211,7 +222,7 @@
 (provide INITIAL-CONDITION DT)
 (provide update-world ground-reached?)
 (provide FlightView flight-view? flight-view-aircraft
-         initial-flight-view resize-flight advance-flight control-flight
+         initial-flight-view initial-route-flight-view resize-flight advance-flight control-flight
          draw-flight flight-ended?)
 (provide FlightScene advance-flight-scene control-flight-scene
          draw-flight-scene flight-scene-aircraft)
