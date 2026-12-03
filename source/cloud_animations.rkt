@@ -412,7 +412,6 @@
          draw-cloud-layer
          draw-cloud-demo
          run-cloud-animation
-         cloud-preview
          cloud-world?
          cloud-world-stopped
          cloud-tick-seconds
