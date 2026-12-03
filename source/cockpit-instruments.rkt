@@ -72,9 +72,13 @@
    (rectangle 960 30 "solid" (make-color 220 240 254))
    (rectangle 960 30 "solid" (make-color 225 242 254))
    (rectangle 960 30 "solid" (make-color 230 245 255))
+<<<<<<< Updated upstream
    (rectangle 960 30 "solid" (make-color 235 247 255))
    )
 )
+=======
+   (rectangle 960 30 "solid" (make-color 235 247 255))))
+>>>>>>> Stashed changes
 
 
 
@@ -163,6 +167,165 @@
          (make-posn 130 45)
          (make-posn 760 10))
    weather-sky))
+
+
+
+;; @CLOUD
+
+;colours
+(define cloud-halo-color (make-color 255 255 255 12))
+(define cloud-edge-color (make-color 255 255 255 20))
+(define cloud-body-color (make-color 255 255 255 45))
+(define cloud-core-color (make-color 255 255 255 75))
+(define cloud-wisp-color (make-color 255 255 255 35))
+
+;dimensions
+(define cloud-width 800)
+(define cloud-height 200)
+
+;parts
+;cloud1-canvas
+(define cloud-canvas
+  (rectangle cloud-width cloud1-height "solid" "transparent"))
+
+;faint outer layers
+;cloud1-halo
+(define cloud-halo
+  (overlay
+   (ellipse 660 130 "solid" cloud-edge-color)
+   (ellipse 700 150 "solid" cloud-halo-color)
+   (ellipse 740 170 "solid" cloud-halo-color)))
+
+;cloud1-body
+(define cloud-body
+  (ellipse 560 100 "solid" cloud-body-color))
+
+;cloud1-core-left
+(define cloud-core-left
+  (overlay
+   (ellipse 190 44 "solid" cloud-core-color)
+   (ellipse 250 70 "solid" cloud-body-color)))
+
+;cloud1-core-middle
+(define cloud-core-middle
+  (overlay
+   (ellipse 210 58 "solid" cloud-core-color)
+   (ellipse 280 90 "solid" cloud-edge-color)))
+
+;cloud1-core-right
+(define cloud-core-right
+  (overlay
+   (ellipse 150 36 "solid" cloud-body-color)
+   (ellipse 230 62 "solid" cloud-edge-color)))
+
+;cloud1-wisp-long
+(define cloud-wisp-long
+  (ellipse 760 8 "solid" cloud-wisp-color))
+
+;cloud1-wisp-medium
+(define cloud-wisp-medium
+  (ellipse 560 12 "solid" cloud-wisp-color))
+
+;cloud1-wisp-short
+(define cloud-wisp-short
+  (ellipse 350 6 "solid" cloud-wisp-color))
+
+;render
+(define cloud
+  (place-images
+   (list cloud1-wisp-long
+         cloud1-wisp-medium
+         cloud1-wisp-medium
+         cloud1-wisp-short
+         cloud1-wisp-short
+         cloud1-core-left
+         cloud1-core-middle
+         cloud1-core-right
+         cloud1-body
+         cloud1-halo)
+   (list (make-posn 400 111)
+         (make-posn 370 66)
+         (make-posn 430 143)
+         (make-posn 245 90)
+         (make-posn 585 127)
+         (make-posn 310 96)
+         (make-posn 435 101)
+         (make-posn 550 110)
+         (make-posn 400 100)
+         (make-posn 400 100))
+   cloud-canvas))
+
+
+
+;; @CLOUD-DEFINED
+
+;colours: solid
+(define cloud-defined-color "white")
+(define cloud-defined-shadow-color (make-color 218 228 238 220))
+(define cloud-defined-trail-color (make-color 255 255 255 140))
+
+;dimensions
+(define cloud-defined-width 800)
+(define cloud-defined-height 200)
+
+;parts
+;cloud-defined-canvas
+(define cloud-defined-canvas
+  (rectangle cloud-defined-width cloud-defined-height
+             "solid" "transparent"))
+
+;cloud-defined-body
+(define cloud-defined-body
+  (ellipse 620 84 "solid" cloud-defined-color))
+
+;cloud-defined-left
+(define cloud-defined-left
+  (ellipse 200 104 "solid" cloud-defined-color))
+
+;cloud-defined-middle
+(define cloud-defined-middle
+  (ellipse 250 146 "solid" cloud-defined-color))
+
+;cloud-defined-right
+(define cloud-defined-right
+  (ellipse 190 100 "solid" cloud-defined-color))
+
+;cloud-defined-tip
+(define cloud-defined-tip
+  (ellipse 140 64 "solid" cloud-defined-color))
+
+;cloud-defined-shadow
+(define cloud-defined-shadow
+  (ellipse 620 70 "solid" cloud-defined-shadow-color))
+
+;cloud-defined-trail-long
+(define cloud-defined-trail-long
+  (ellipse 740 10 "solid" cloud-defined-trail-color))
+
+;cloud-defined-trail-short
+(define cloud-defined-trail-short
+  (ellipse 560 6 "solid" cloud-defined-trail-color))
+
+;render
+(define cloud-defined
+  (place-images
+   (list cloud-defined-body
+         cloud-defined-left
+         cloud-defined-middle
+         cloud-defined-right
+         cloud-defined-tip
+         cloud-defined-shadow
+         cloud-defined-trail-long
+         cloud-defined-trail-short)
+   (list (make-posn 400 126)
+         (make-posn 285 101)
+         (make-posn 408 87)
+         (make-posn 530 111)
+         (make-posn 617 125)
+         (make-posn 400 137)
+         (make-posn 400 143)
+         (make-posn 330 110))
+   cloud-defined-canvas))
 
 
 
@@ -278,7 +441,10 @@
          (make-posn 660 120)
          (make-posn 590 120))
    cockpit-canvas)
+<<<<<<< Updated upstream
 )
+=======
+>>>>>>> Stashed changes
 
 
 
@@ -1185,6 +1351,8 @@
 (define AIRSPEED (scale 0.7 airspeed))
 (define VERTICAL-SPEED (scale 0.7 vertical-speed))
 (define HORIZON (scale 1 horizon))
+(define CLOUD (rotate 3 (scale 0.8 cloud)))
+(define CLOUD-DEFINED (rotate -3 (scale 0.7 cloud-defined)))
 
 
 (: compose-cockpit (Image Image Image Image Image Image Image Image -> Image))
