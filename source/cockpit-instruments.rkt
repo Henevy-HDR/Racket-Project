@@ -48,11 +48,6 @@
 
 ;; @DAY-CANVAS
 
-;dimensions
-(define canvas-width 960)
-(define canvas-heigth 540)
-
-;day-canvas
 (define day-canvas
   (above
    (rectangle 960 30 "solid" (make-color 150 210 250))
@@ -72,28 +67,19 @@
    (rectangle 960 30 "solid" (make-color 220 240 254))
    (rectangle 960 30 "solid" (make-color 225 242 254))
    (rectangle 960 30 "solid" (make-color 230 245 255))
+<<<<<<< Updated upstream
    (rectangle 960 30 "solid" (make-color 235 247 255))
    )
 )
+=======
+   (rectangle 960 30 "solid" (make-color 235 247 255))))
+>>>>>>> Stashed changes
 
 
 
 ;; @CLOUDY-DAY-CANVAS
 
-;colours
-(define weather-cloud-color (make-color 190 203 215))
-(define weather-cloud-highlight (make-color 232 238 243 45))
-(define weather-cloud-shadow (make-color 153 173 190))
-(define weather-cloud-haze (make-color 201 213 223 18))
-(define weather-low-mist-color (make-color 219 227 232 40))
-
-;dimensions
-(define weather-width 960)
-(define weather-height 540)
-
-;parts
-;weather-sky
-(define weather-sky
+(define cloudy-day
   (above
    (rectangle 960 30 "solid" (make-color 111 133 150))
    (rectangle 960 30 "solid" (make-color 115 136 153))
@@ -113,56 +99,6 @@
    (rectangle 960 30 "solid" (make-color 167 182 192))
    (rectangle 960 30 "solid" (make-color 171 186 195))
    (rectangle 960 30 "solid" (make-color 174 189 198))))
-
-;weather-cloud
-(define weather-cloud
-  (place-images
-   (list (ellipse 280 85 "solid" weather-cloud-highlight)
-         (ellipse 240 100 "solid" weather-cloud-color)
-         (ellipse 300 130 "solid" weather-cloud-color)
-         (ellipse 230 100 "solid" weather-cloud-color)
-         (ellipse 520 100 "solid" weather-cloud-shadow)
-         (ellipse 580 190 "solid" weather-cloud-haze))
-   (list (make-posn 300 78)
-         (make-posn 175 108)
-         (make-posn 320 95)
-         (make-posn 435 112)
-         (make-posn 300 140)
-         (make-posn 300 110))
-   (rectangle 600 220 "solid" "transparent")))
-
-;weather-dark-bark
-(define weather-dark-bank
-  (overlay
-   (ellipse 900 145 "solid" (make-color 83 103 121 45))
-   (ellipse 1100 220 "solid" (make-color 94 114 132 35))))
-
-;weather-distant-cloud
-(define weather-distant-cloud
-  (scale/xy 1.4 0.6 weather-cloud))
-
-;render
-(define cloudy-day-canvas
-  (place-images
-   (list (rectangle 960 120 "solid" weather-low-mist-color)
-         weather-distant-cloud
-         (scale 0.7 weather-cloud)
-         (scale 0.6 weather-cloud)
-         (scale 0.9 weather-cloud)
-         weather-cloud
-         weather-dark-bank
-         weather-cloud
-         (scale 1.2 weather-cloud))
-   (list (make-posn 480 480)
-         (make-posn 480 390)
-         (make-posn 40 365)
-         (make-posn 925 375)
-         (make-posn 160 235)
-         (make-posn 800 215)
-         (make-posn 500 120)
-         (make-posn 130 45)
-         (make-posn 760 10))
-   weather-sky))
 
 
 
@@ -278,7 +214,10 @@
          (make-posn 660 120)
          (make-posn 590 120))
    cockpit-canvas)
+<<<<<<< Updated upstream
 )
+=======
+>>>>>>> Stashed changes
 
 
 
@@ -1185,6 +1124,8 @@
 (define AIRSPEED (scale 0.7 airspeed))
 (define VERTICAL-SPEED (scale 0.7 vertical-speed))
 (define HORIZON (scale 1 horizon))
+(define CLOUD (rotate 3 (scale 0.8 cloud)))
+(define CLOUD-DEFINED (rotate -3 (scale 0.7 cloud-defined)))
 
 
 (: compose-cockpit (Image Image Image Image Image Image Image Image -> Image))
