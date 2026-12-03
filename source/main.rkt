@@ -138,7 +138,9 @@
                       (flight-view-grounded? flight) request
                       (if (false? tile)
                           map-area
-                          (render-map tile)))))
+                          (render-map
+                           (add_marker_to_map (distance->degree-coord position MAP-ORIGIN)
+                                              (- (aircraft-heading plane)) zoom tile))))))
 
 (: draw-flight (FlightView -> Image))
 ;; Renders the current aircraft's instruments in the fullscreen viewport.
