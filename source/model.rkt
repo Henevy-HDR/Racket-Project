@@ -138,29 +138,8 @@
                  0.085 3.3 (/ (* 22 pi) 180) 300))    
 
 
-;; Use enum for specific literal values
-(define-type FlightStatus (enum "flying" "crushed"))
-
-;; Hyphenated struct name generates the CamelCase signature `WorldState`
-(define-struct world-state [(aircraft Aircraft)
-                            (destination Position)
-                            (status FlightStatus)])
-
-(define-type InstrumentType
-  (enum "altimeter"
-        "airspeed"
-        "compass"
-        "horizon"
-        "vertical-speed"
-        "throttle"
-        ))
-
-(define-struct instrument [(type InstrumentType)
-                           (position Position)
-                           (size Number)]) 
-
 ; MODULE EXPORTS
-(provide Aircraft Position Degree Throttle FlightStatus WorldState InstrumentType Instrument)
+(provide Aircraft Position Degree Throttle)
 (provide make-Position Position? Position-x Position-y Position-heading)
 (provide POSITION-ORIGIN POSITION-EAST AIRCRAFT-LEVEL AIRCRAFT-CLIMBING)
 (provide make-aircraft aircraft?)

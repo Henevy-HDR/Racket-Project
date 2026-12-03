@@ -208,27 +208,8 @@
       (send frame change-children (lambda (_) (list borderless)))
       (send borderless focus))))
 
-(: start-flight (Airframe -> Aircraft))
-;; Opens the fullscreen cockpit and returns the final aircraft on exit.
-(define (start-flight plane-type)
-  (flight-scene-aircraft
-   (big-bang (initial-flight-view plane-type 960 540)
-     (name (string-append "Flight simulator - " (airframe-name plane-type)))
-     (display-mode 'fullscreen
-                   (lambda (flight width height)
-                     (begin
-                       (configure-fullscreen-canvas)
-                       (resize-flight flight width height))))
-     (on-tick advance-flight-scene DT)
-     (on-key (lambda (flight key)
-               (if (key=? key "escape")
-                   (stop-with flight)
-                   (control-flight-scene flight key))))
-     (to-draw draw-flight-scene)
-     (close-on-stop #true))))
-
 (provide INITIAL-CONDITION DT)
-(provide initial-aircraft update-world ground-reached? start-flight)
+(provide initial-aircraft update-world ground-reached?)
 (provide FlightView flight-view? flight-view-aircraft
          initial-flight-view resize-flight advance-flight control-flight
          draw-flight flight-ended?)

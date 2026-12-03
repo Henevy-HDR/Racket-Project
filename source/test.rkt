@@ -6,7 +6,7 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: runs the flight simulator's existing checks.
 
-(require sludges)
+
 (require racket/private/reqprov)
 (require (only-in rackunit require/expose))
 (require 2htdp/image)
