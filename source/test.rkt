@@ -889,6 +889,11 @@
 
 ;; Initial aircraft
 
+(: initial-flight-view (Airframe Integer Integer -> FlightView))
+;; Starts a test flight with the default map origin for both endpoints.
+(define (initial-flight-view plane-type width height)
+  (initial-route-flight-view plane-type width height MAP-ORIGIN MAP-ORIGIN))
+
 (check-expect (flight-view-aircraft (initial-flight-view BOEING-737 960 540))
               (make-aircraft INITIAL-POSITION 0 0 0 0 0 0 0))
 (check-expect (flight-view-aircraft (initial-flight-view CESSNA-172 960 540))

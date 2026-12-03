@@ -76,12 +76,8 @@
   (<= (aircraft-altitude plane) 0))
 
 ;; START SIMULATOR
-(: initial-flight-view (Airframe Integer Integer -> FlightView))
-;; Starts the chosen airframe at rest on the ground in the given viewport.
-(define (initial-flight-view plane-type width height)
-  (initial-route-flight-view plane-type width height MAP-ORIGIN MAP-ORIGIN))
-
 (: initial-route-flight-view (Airframe Integer Integer DegreeCoordinate DegreeCoordinate -> FlightView))
+;; Starts the chosen airframe at rest on the ground in the given viewport.
 (define (initial-route-flight-view plane-type width height departure arrival)
   (make-flight-view INITIAL-CONDITION plane-type width height #true #false map-area
                     departure arrival))
@@ -94,6 +90,14 @@
                     (flight-view-map-request flight) (flight-view-map-image flight)
                     (flight-view-departure flight) (flight-view-arrival flight)))
 
+(: with-flight-aircraft (FlightView Aircraft Boolean -> FlightView))
+;; Updates the aircraft and its ground status while preserving the view and route.
+(define (with-flight-aircraft flight plane grounded?)
+  (make-flight-view plane (flight-view-airframe flight)
+                    (flight-view-width flight) (flight-view-height flight) grounded?
+                    (flight-view-map-request flight) (flight-view-map-image flight)
+                    (flight-view-departure flight) (flight-view-arrival flight)))
+
 (: advance-flight (FlightView -> FlightView))
 ;; Applies the ground constraint until the physics produces positive altitude.
 (define (advance-flight flight)
@@ -103,21 +107,14 @@
           (define next
             (if grounded? (step-ground-aircraft plane-type plane DT)
                 (update-world plane-type plane)))]
-    (make-flight-view next plane-type (flight-view-width flight) (flight-view-height flight)
-                      (and grounded? (ground-reached? next))
-                      (flight-view-map-request flight) (flight-view-map-image flight)
-                      (flight-view-departure flight) (flight-view-arrival flight))))
+    (with-flight-aircraft flight next (and grounded? (ground-reached? next)))))
 
 (: control-flight (FlightView KeyEvent -> FlightView))
 ;; Applies flight controls. The wheels keep the wings level on the ground.
 (define (control-flight flight key)
   (local [(define grounded? (flight-view-grounded? flight))
-          (define controlled (handle-key (flight-view-aircraft flight) key))
-          (define plane (if grounded? (set-roll controlled 0) controlled))]
-    (make-flight-view plane (flight-view-airframe flight)
-                      (flight-view-width flight) (flight-view-height flight)
-                      grounded? (flight-view-map-request flight) (flight-view-map-image flight)
-                      (flight-view-departure flight) (flight-view-arrival flight))))
+          (define controlled (handle-key (flight-view-aircraft flight) key))]
+    (with-flight-aircraft flight (if grounded? (set-roll controlled 0) controlled) grounded?)))
 
 (: update-flight-map (FlightView -> FlightView))
 ;; Request one tile at a time. A new tile or zoom replaces the previous image.
@@ -222,7 +219,7 @@
 (provide INITIAL-CONDITION DT)
 (provide update-world ground-reached?)
 (provide FlightView flight-view? flight-view-aircraft
-         initial-flight-view initial-route-flight-view resize-flight advance-flight control-flight
+         initial-route-flight-view resize-flight advance-flight control-flight
          draw-flight flight-ended?)
 (provide FlightScene advance-flight-scene control-flight-scene
          draw-flight-scene flight-scene-aircraft)
