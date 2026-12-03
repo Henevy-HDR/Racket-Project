@@ -132,35 +132,45 @@
                      (lambda (i) (make-posn (* (+ i 1/2) spacing) height)))
          "middle" "bottom" scene))))
 
-(: draw-crash (Crash -> Image))
+(: draw-game-over (Integer Number Image -> Image))
+;; Fades in the game-over title.
+(define (draw-game-over tick size black)
+  (local [(define width (image-width black))
+          (define height (image-height black))
+          (define title-alpha
+            (round (* 255 (/ (- GAME-OVER-TICK tick) (- GAME-OVER-TICK FADE-END)))))]
+    (overlay (rectangle width height "solid" (make-color 0 0 0 title-alpha))
+             (place-image (scale size GAME-OVER-TITLE) (/ width 2) (/ height 2) black))))
+
+(: draw-impact (Image Integer Number Image -> Image))
 ;; Jolts the frozen cockpit, draws the explosions and flames, then fades to black.
+(define (draw-impact cockpit tick size black)
+  (local [(define width (image-width cockpit))
+          (define height (image-height cockpit))
+          (define shake (* size 22 (max 0 (- 1 (/ tick 20)))))
+          (define shifted (place-image cockpit
+                                       (+ (/ width 2) (* shake (sin (* tick 1.8))))
+                                       (+ (/ height 2) (* shake 0.65 (cos (* tick 1.1))))
+                                       black))
+          (define flash (round (* 105 (max 0 (- 1 (/ tick 6))))))
+          (define lit (overlay (rectangle width height "solid" (make-color 236 112 22 flash))
+                               shifted))
+          (define blasts (foldl (lambda (burst scene) (paint-burst burst tick size scene))
+                                lit BURSTS))
+          (define dark (round (* 255 (max 0 (/ (- tick FADE-START) (- FADE-END FADE-START))))))]
+    (overlay (rectangle width height "solid" (make-color 0 0 0 dark))
+             (paint-flames tick blasts))))
+
+(: draw-crash (Crash -> Image))
 (define (draw-crash crash)
   (local [(define cockpit (crash-cockpit crash))
           (define tick (crash-tick crash))
           (define width (image-width cockpit))
           (define height (image-height cockpit))
           (define size (min (/ width 960) (/ height 540)))
-          (define x-center (/ width 2))
-          (define y-center (/ height 2))
           (define black (rectangle width height "solid" "black"))]
     (if (>= tick FADE-END)
-        (local [(define title-alpha
-                  (round (* 255 (/ (- GAME-OVER-TICK tick) (- GAME-OVER-TICK FADE-END)))))]
-          (overlay (rectangle width height "solid" (make-color 0 0 0 title-alpha))
-                   (place-image (scale size GAME-OVER-TITLE) x-center y-center black)))
-        (local [(define shake (* size 22 (max 0 (- 1 (/ tick 20)))))
-                (define wobble (sin (* tick 1.8)))
-                (define shifted (place-image cockpit
-                                             (+ x-center (* shake wobble))
-                                             (+ y-center (* shake 0.65 (cos (* tick 1.1))))
-                                             black))
-                (define flash (round (* 105 (max 0 (- 1 (/ tick 6))))))
-                (define lit (overlay (rectangle width height "solid" (make-color 236 112 22 flash))
-                                     shifted))
-                (define blasts (foldl (lambda (burst scene) (paint-burst burst tick size scene))
-                                      lit BURSTS))
-                (define dark (round (* 255 (max 0 (/ (- tick FADE-START) (- FADE-END FADE-START))))))]
-          (overlay (rectangle width height "solid" (make-color 0 0 0 dark))
-                   (paint-flames tick blasts))))))
+        (draw-game-over tick size black)
+        (draw-impact cockpit tick size black))))
 
 (provide Crash make-crash crash? crash-aircraft advance-crash draw-crash)

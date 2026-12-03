@@ -31,41 +31,33 @@
 ;; without mutating the original or advancing physics. No function is recursive,
 ;; so no termination argument is needed.
 
-(: set-pitch (Aircraft Number -> Aircraft))
-;; Sets pitch in degrees. A positive change pitches the nose up.
-(define (set-pitch plane pitch)
+(: with-controls (Aircraft Number Number Throttle -> Aircraft))
+;; Replaces the control values while preserving the flight state.
+(define (with-controls plane pitch roll throttle)
   (make-aircraft (aircraft-position plane)
                  (aircraft-altitude plane)
                  (aircraft-airspeed plane)
                  (aircraft-heading plane)
                  pitch
-                 (aircraft-roll plane)
+                 roll
                  (aircraft-vspeed plane)
-                 (aircraft-throttle plane)))
+                 throttle))
+
+(: set-pitch (Aircraft Number -> Aircraft))
+;; Sets pitch in degrees. A positive change pitches the nose up.
+(define (set-pitch plane pitch)
+  (with-controls plane pitch (aircraft-roll plane) (aircraft-throttle plane)))
 
 (: set-roll (Aircraft Number -> Aircraft))
 ;; Sets roll in degrees. A positive change rolls the aircraft to the right.
 (define (set-roll plane roll)
-  (make-aircraft (aircraft-position plane)
-                 (aircraft-altitude plane)
-                 (aircraft-airspeed plane)
-                 (aircraft-heading plane)
-                 (aircraft-pitch plane)
-                 roll
-                 (aircraft-vspeed plane)
-                 (aircraft-throttle plane)))
+  (with-controls plane (aircraft-pitch plane) roll (aircraft-throttle plane)))
 
 (: set-throttle (Aircraft Integer -> Aircraft))
 ;; Sets integer power percent, limited to [0, 100], preserving all other fields.
 ;; Integer input preserves the model's integer Throttle type.
 (define (set-throttle plane percentage)
-  (make-aircraft (aircraft-position plane)
-                 (aircraft-altitude plane)
-                 (aircraft-airspeed plane)
-                 (aircraft-heading plane)
-                 (aircraft-pitch plane)
-                 (aircraft-roll plane)
-                 (aircraft-vspeed plane)
+  (with-controls plane (aircraft-pitch plane) (aircraft-roll plane)
                  (max 0 (min 100 percentage))))
 
 (: handle-key (Aircraft KeyEvent -> Aircraft))
@@ -84,7 +76,7 @@
      (set-throttle plane (+ (aircraft-throttle plane) THROTTLE-STEP))]
     [(or (key=? key "s") (key=? key "S"))
      (set-throttle plane (- (aircraft-throttle plane) THROTTLE-STEP))]
-    [(key=? key " ") (set-roll (set-pitch plane 0) 0)]
+    [(key=? key " ") (with-controls plane 0 0 (aircraft-throttle plane))]
     [else plane]))
 
 

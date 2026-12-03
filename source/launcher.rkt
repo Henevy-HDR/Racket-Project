@@ -21,11 +21,11 @@
 (: choose-flight (Menu KeyEvent -> SimulatorWorld))
 ;; Starts the chosen flight at the menu's viewport size when a listed key is pressed.
 (define (choose-flight menu key)
-  (local [(define chosen (airframe-for-key key))
-          (define points (menu-points menu))]
+  (local [(define chosen (airframe-for-key key))]
     (if (airframe? chosen)
-        (initial-route-flight-view chosen (menu-width menu) (menu-height menu)
-                                   (pick-points-takeoff points) (pick-points-landing points))
+        (local [(define points (menu-points menu))]
+          (initial-route-flight-view chosen (menu-width menu) (menu-height menu)
+                                     (pick-points-takeoff points) (pick-points-landing points)))
         (browse-menu-map menu key))))
 
 (: resize-simulator (SimulatorWorld Integer Integer -> SimulatorWorld))
