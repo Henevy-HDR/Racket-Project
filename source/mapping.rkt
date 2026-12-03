@@ -1,6 +1,6 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
-#reader(lib "htdp-intermediate-lambda-reader.ss" "lang")((modname mapping) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #f #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
+#reader(lib "htdp-advanced-reader.ss" "lang")((modname mapping) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: mapping.rkt
 ; Date: 10 Nov
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
@@ -14,6 +14,8 @@
 
 (require 2htdp/image)
 (require math/base)
+(require net/url)
+(require json)
 (require "model.rkt")
 
 ; CONSTANTS
@@ -31,7 +33,16 @@
 
 ; OSM constants
 (define OSM_base_url "https://tile.openstreetmap.org")
+
 (define image_extension ".png")
+
+; Open Topo Data (OTD) constants
+(define OTD_head_url "https://api.opentopodata.org/v1/srtm90m?locations=")
+(define OTD_tail_url "&interpolation=bilinear")
+
+
+
+; PART I: functionds for displaying map (numbers -> map)
 
 (: distance->degree-coord (Position DegreeCoordinate -> DegreeCoordinate))
 ; computes the new degree coordinates (longitude and latitude) using the
@@ -67,6 +78,34 @@
      )
     )
   )
+(define (coordinates->tile-columns-2 coordinates zoom)
+  (local [(define n (expt 2 zoom))
+          (define x (degree-coordinate-x coordinates))
+          (define y (degrees->radians (degree-coordinate-y coordinates)))]
+    (make-posn
+      (* n (/ (+ x 180) 360))
+     (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi)))
+     )
+    )
+  )
+
+(: get-tile-pixel-remainder (DegreeCoordinate Number -> Posn))
+; takes the lon and lat coordinates of a point and returns the
+; x-y displacement in pixel from the top-left O(0, 0) zero point.
+
+(define (get-tile-pixel-remainder coordinates zoom)
+(local [(define n (expt 2 zoom))
+          (define x (degree-coordinate-x coordinates))
+          (define y (degrees->radians (degree-coordinate-y coordinates)))]
+    (make-posn
+     (* 256
+        (- (* n (/ (+ x 180) 360)) (exact-floor (* n (/ (+ x 180) 360)))))
+     (* 256
+        (- (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi)))
+        (exact-floor (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi)))))
+     ))
+    )
+  )
 
 (: get-url (Posn Number -> String))
 ; interpretation: constructs the URL address of 
@@ -90,11 +129,13 @@
   (load-tile-from-url (get-url (coordinates->tile-columns (distance->degree-coord distance coordinates) zoom) zoom))
   )
 
-(: add_marker_to_map (Degree Image -> Image))
+(: add_marker_to_map (DegreeCoordinate Number Number Image -> Image))
 ; add rotated airplane-marker to the map
+(define (add_marker_to_map coordinates dir zoom img)
+  (place-image  (rotate dir airplane_marker) ; NOTE: offset bases the displacement from the CENTER
+               (posn-x (get-tile-pixel-remainder coordinates zoom))
+               (posn-y (get-tile-pixel-remainder coordinates zoom)) img))
 
-(define (add_marker_to_map dir img)
-  (overlay (rotate dir airplane_marker) img))
 
 (: altitude->zoom (Number -> Number))
 ; takes altitude (0m <-> +infinity) and
@@ -117,14 +158,55 @@
 ; Display map with marker based on initial
 ; coordinate and x-y distance from it
 
-; (display_map (make-Position 0 0 0) BOLOGNA 2000 20)
-
 (define (display_map distance coordinates altitude heading)
-(add_marker_to_map (* heading -1) (deg_coordinates->tile distance coordinates (altitude->zoom altitude))
-  ))
+  (begin
+    (display "distance: ") (display distance) (newline)
+    (display "coordinates: ") (display coordinates) (newline)
+    (display "altitude: ") (display altitude) (newline)
+    (add_marker_to_map (distance->degree-coord distance coordinates)
+                        (* heading -1)
+                        (altitude->zoom altitude)
+                        (deg_coordinates->tile distance coordinates (altitude->zoom altitude)))))
 
 
+(: coordinates->altitude (DegreeCoordinate -> Number))
+; fetches the altitude in meters based on the provided
+; coordinates (data provided by Open Topo Data (www.opentopodata.org)
+; Note: the standard API link (no token required) is the following:
+; https://api.opentopodata.org/v1/srtm90m?locations=Y,X&interpolation=cubic
+; where Y are the decimal degrees of the latitude and X of the longitude
+; (positives: north, east).
+; Note 2: interpolation type used: bilinear (approximation using the 4
+;         nearest surrounding altitude data
 
+(define (coordinates->altitude coordinates)
+0
+  )
+
+(: make-topodata-url (DegreeCoordinate -> String))
+; takes decimal degree coordinates and returns the
+; OTD request link.
+
+(define (make-topodata-url coordinates)
+(string-append OTD_head_url (number->string (exact->inexact (/ (round (* (degree-coordinate-y coordinates) 1000)) 1000))) ","
+                 (number->string (exact->inexact (/ (round (* (degree-coordinate-x coordinates) 1000)) 1000))) OTD_tail_url))
+
+(define-type Jsexpr (predicate jsexpr?)) ;; CHECK IF IT'S OKAY (???)
+
+(: make-api-request (String -> Jsexpr))
+; make an API request to the provided link
+; and return the result with a JSON expression
+
+(define (make-api-request url)
+(hash-ref (first
+  (hash-ref
+  (read-json (get-pure-port
+ (string->url url))) 'results)) 'elevation))
+
+
+;(define BOLOGNA (make-degree-coordinate 11.3465 44.4942))
+;(define SKOPIA (make-degree-coordinate 21.4250 41.9950))
+;(define CURACAO (make-degree-coordinate -68.9361 12.1069))
 
 
 
@@ -132,19 +214,4 @@
 (provide altitude->zoom)
 (provide add_marker_to_map)
 (provide display_map)
-
-; tests
-;(define ZOOM_LEVEL 19)
-;(define DISTANCE (make-Position 0 0 0))
-
-;(define BOLOGNA (make-degree-coordinate 11.3465 44.4942))
-;(define SKOPIA (make-degree-coordinate 21.4250 41.9950))
-;(define CURACAO (make-degree-coordinate -68.9361 12.1069))
-
-;(define BOLOGNA_tile (deg_coordinates->tile DISTANCE BOLOGNA ZOOM_LEVEL))
-;(define SKOPIA_tile (deg_coordinates->tile DISTANCE SKOPIA ZOOM_LEVEL))
-;(define CURACAO_tile (deg_coordinates->tile DISTANCE CURACAO ZOOM_LEVEL))
-
-
-
-
+(provide distance->degree-coord Position DegreeCoordinate)
