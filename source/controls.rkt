@@ -82,12 +82,10 @@
 
 
 (: handle-windshield-key (Windshield KeyEvent -> Windshield))
-;; V toggles the wipers. R toggles between dry glass and medium rain.
+;; V toggles the wipers.
 (define (handle-windshield-key glass key)
-  (cond
-    [(or (key=? key "v") (key=? key "V")) (toggle-wipers glass)]
-    [(or (key=? key "r") (key=? key "R"))
-     (set-rain-strength glass (if (zero? (windshield-strength glass)) 2 0))]
-    [else glass]))
+  (if (or (key=? key "v") (key=? key "V"))
+      (toggle-wipers glass)
+      glass))
 
 (provide set-pitch set-roll set-throttle handle-key handle-windshield-key)

@@ -80,10 +80,11 @@
 
 ;; START SIMULATOR
 (: initial-route-flight-view (Airframe Integer Integer DegreeCoordinate DegreeCoordinate -> FlightView))
-;; Starts the chosen airframe at rest on the ground in the given viewport.
+;; Starts the chosen airframe on the ground and selects clear or rainy weather.
 (define (initial-route-flight-view plane-type width height departure arrival)
   (make-flight-view INITIAL-CONDITION plane-type width height #true #false map-area
-                    departure arrival start-cloud-world dry-windshield))
+                    departure arrival start-cloud-world
+                    (set-rain-strength dry-windshield (* 2 (random 2)))))
 
 (: resize-flight (FlightView Integer Integer -> FlightView))
 ;; Changes the viewport dimensions and preserves the in-flight aircraft state.

@@ -56,7 +56,8 @@
 (require/expose "main.rkt"
   (INITIAL-POSITION make-flight-view flight-view-grounded?
    flight-view-departure flight-view-arrival flight-view-map-image
-   update-flight-map make-tile-request flight-view-glass flight-view-clouds))
+   update-flight-map make-tile-request flight-view-glass flight-view-clouds
+   with-flight-state))
 
 ;; PHYSICS ENGINE (physics.rkt)
 
@@ -967,11 +968,18 @@
 
 ;; Windshield controls and cockpit integration
 
-(define RAINY-VIEW (control-flight PARKED-VIEW "r"))
+(define DRY-VIEW
+  (with-flight-state PARKED-VIEW INITIAL-CONDITION #true start-cloud-world dry-windshield))
+(define RAINY-VIEW
+  (with-flight-state PARKED-VIEW INITIAL-CONDITION #true start-cloud-world
+                     (set-rain-strength dry-windshield 2)))
 (define WIPING-VIEW (advance-flight (control-flight RAINY-VIEW "V")))
 (define PARKING-VIEW (control-flight WIPING-VIEW "v"))
-(check-expect (windshield-strength (flight-view-glass RAINY-VIEW)) 2)
-(check-expect (windshield-strength (flight-view-glass (control-flight RAINY-VIEW "R"))) 0)
+(check-random (windshield-strength (flight-view-glass (initial-flight-view CESSNA-172 960 540)))
+              (* 2 (random 2)))
+(check-expect (windshield-strength (flight-view-glass (advance-flight PARKED-VIEW)))
+              (windshield-strength (flight-view-glass PARKED-VIEW)))
+(check-expect (windshield-strength (flight-view-glass (control-flight RAINY-VIEW "R"))) 2)
 (check-expect (aircraft-throttle (flight-view-aircraft WIPING-VIEW)) 0)
 (check-expect (aircraft-throttle (flight-view-aircraft (control-flight WIPING-VIEW "w"))) 5)
 (check-expect (windshield-wipers (flight-view-glass (control-flight WIPING-VIEW "w"))) #true)
@@ -986,6 +994,6 @@
  0)
 (check-expect (flight-view-clouds (advance-flight PARKED-VIEW)) start-cloud-world)
 (check-expect (equal? (flight-view-clouds (advance-flight ROTATION-VIEW)) start-cloud-world) #false)
-(check-expect (draw-flight PARKED-VIEW) (render-cockpit INITIAL-CONDITION map-area))
-(check-expect (equal? (draw-flight RAINY-VIEW) (draw-flight PARKED-VIEW)) #false)
+(check-expect (draw-flight DRY-VIEW) (render-cockpit INITIAL-CONDITION map-area))
+(check-expect (equal? (draw-flight RAINY-VIEW) (draw-flight DRY-VIEW)) #false)
 (check-expect (image-height (draw-flight (resize-flight WIPING-VIEW 1440 900))) 900)
