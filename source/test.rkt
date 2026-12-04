@@ -64,11 +64,12 @@
 (require (only-in racket/base [cons terrain-pair] [car terrain-first]
                   [cdr terrain-rest] bytes string->bytes/utf-8))
 (require (only-in net/base64 base64-decode))
-(require (only-in "terrain-data.rkt" tile terrain-steps read-elevation))
+(require (only-in "terrain-data.rkt" tile terrain-steps read-elevation
+                  read-features features-water))
 (require/expose "terrain-data.rkt" (read-all varint geometry water-cells))
 (require/expose "terrain.rkt"
   (location vertex vertex-depth vertex-x map-location tile-at tiles-around
-   wrapped-difference project clip in-front? make-camera))
+   wrapped-difference project clip in-front? make-camera zoom render-radius tile-count))
 
 ;; Private weather helpers, exposed only in this test module.
 (require/expose "cloud_animations.rkt"
@@ -1026,6 +1027,23 @@
 (check-within (terrain-first (first TERRAIN-PATH)) 0 0.00001)
 (check-within (terrain-first (second TERRAIN-PATH)) 1 0.00001)
 
+
+;; A minimal vector tile with a water polygon, and a separate streets tile.
+(define TERRAIN-VECTOR-WATER
+  (features-water (read-features
+   (bytes
+    26 37 10 14 119 97 116 101 114 95 112 111 108 121 103 111 110 115 18 15 24 3
+    34 11 9 0 0 26 20 0 0 20 19 0 15 40 10 120 2))))
+(check-expect (vector-ref TERRAIN-VECTOR-WATER 0) #true)
+(define TERRAIN-VECTOR-STREETS
+  (features-water (read-features
+   (bytes
+    26 72 10 7 115 116 114 101 101 116 115 18 14 18 2 0 0 24 2 34 6 9
+    0 0 10 20 0 18 14 18 2 0 1 24 2 34 6 9 0 0 10 20 0 26
+    4 107 105 110 100 34 8 10 6 114 117 110 119 97 121 34 9 10 7 112 114 105
+    109 97 114 121 40 10 120 2))))
+(check-expect (vector-ref TERRAIN-VECTOR-STREETS 0) #false)
+
 ;; A polygon covering the entire tile and an empty water layer.
 (define TERRAIN-WATER-MASK
   (water-cells (list (list (list (terrain-pair 0 0) (terrain-pair 1 0)
@@ -1056,9 +1074,14 @@
 
 ;; GEOGRAPHIC TERRAIN (terrain.rkt)
 
-(check-expect (tile-at (map-location (make-degree-coordinate 0 0))) (tile 12 2048 2048))
-(check-expect (length (tiles-around (location 2048.5 2048.5))) 9)
-(check-within (wrapped-difference 0.25 4095.75) 0.5 0.00001)
+;; These expectations follow the configured zoom and radius.
+(define TERRAIN-HALF (/ tile-count 2))
+(define TERRAIN-CENTRE (location (+ TERRAIN-HALF 0.5) (+ TERRAIN-HALF 0.5)))
+(check-expect (tile-at (map-location (make-degree-coordinate 0 0)))
+              (tile zoom TERRAIN-HALF TERRAIN-HALF))
+(check-expect (length (tiles-around TERRAIN-CENTRE)) (sqr (+ (* 2 render-radius) 1)))
+(check-expect (first (tiles-around TERRAIN-CENTRE)) (tile-at TERRAIN-CENTRE))
+(check-within (wrapped-difference 0.25 (- tile-count 0.25)) 0.5 0.00001)
 (define TERRAIN-PROJECTED (project (vertex 0 0 100)))
 (check-expect (list (terrain-first TERRAIN-PROJECTED) (terrain-rest TERRAIN-PROJECTED))
               (list 480 148))
@@ -1067,8 +1090,8 @@
                      (clip (list (vertex 0 0 -10) (vertex 1 0 10) (vertex 0 1 10))))
               #true)
 (define TERRAIN-CAMERA (make-camera AIRCRAFT-LEVEL (make-degree-coordinate 0 0) 0))
-(check-expect (> (vertex-depth (TERRAIN-CAMERA 2048 2047.9 0)) 0) #true)
-(check-within (vertex-x (TERRAIN-CAMERA 2048 2047.9 0)) 0 0.00001)
+(check-expect (> (vertex-depth (TERRAIN-CAMERA TERRAIN-HALF (- TERRAIN-HALF 0.1) 0)) 0) #true)
+(check-within (vertex-x (TERRAIN-CAMERA TERRAIN-HALF (- TERRAIN-HALF 0.1) 0)) 0 0.00001)
 
 ;; cloud_animations.rkt — original module checks
 (define example-left-cloud (make-moving-cloud "cloud" -1 0))

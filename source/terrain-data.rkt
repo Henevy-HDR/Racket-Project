@@ -8,16 +8,14 @@
          racket/match racket/port racket/sequence
          (only-in racket/sandbox with-limits))
 
-(provide (struct-out tile) (struct-out features) (struct-out road) terrain-steps
+(provide (struct-out tile) (struct-out features) terrain-steps
          read-elevation read-features request-scenery! scenery-ref)
 
 (struct tile (zoom x y) #:transparent)
 
-(struct road (points runway?) #:transparent)
+(struct features (water) #:transparent)
 
-(struct features (water streets) #:transparent)
-
-(define terrain-steps 16)
+(define terrain-steps 32)
 
 ;; Sample ARGB bitmap pixels in row-major order.
 (define (bitmap-samples bitmap positions convert)
@@ -104,45 +102,27 @@
                  (cons (list point) paths)                             ; MoveTo
                  (cons (cons point (first paths)) (rest paths))))]))) ; LineTo
 
-;; Retain the original public Features/Road representation.
-(define street-kinds
-  '(#"motorway" #"trunk" #"primary" #"secondary" #"tertiary"
-    #"motorway_link" #"trunk_link" #"primary_link" #"secondary_link" #"runway" #"taxiway"))
-
+;; Decode only water polygons. Exclude glaciers, which are not liquid water.
 (define (read-features payload)
-  (define shapes (append-map layer-shapes (repeated (fields payload) 3)))
-  (features (water-cells (filter list? shapes))   ; polygons are lists, roads are structs
-            (filter road? shapes)))
+  (features (water-cells (append-map layer-polygons (repeated (fields payload) 3)))))
 
-(define (layer-shapes raw-layer)
+(define (layer-polygons raw-layer)
   (define layer (fields raw-layer))
-  (define name (field layer 1))
-  (define water? (member name '(#"ocean" #"water_polygons")))
-  (define streets? (member name '(#"streets" #"street_polygons")))
-  (define keys (list->vector (repeated layer 3)))
-  (define tag-values (list->vector (map fields (repeated layer 4))))
-  (define extent (field layer 5 4096))
-
-  (define (feature-shapes raw-feature)
-    (define feature (fields raw-feature))
-    (define type (field feature 3))
-    (define shape (field feature 4))
-    (define tags              ; ocean areas have no tags, hence the default
-      (for/hash ([pair (in-slice 2 (read-all (field feature 2 #"") varint))])
-        (values (vector-ref keys (first pair)) (vector-ref tag-values (second pair)))))
-    (define (tag name type) (field (hash-ref tags name '()) type))
-    (define kind (tag #"kind" 1))
-    (cond
-      [(and water? (eqv? type 3) (not (equal? kind #"glacier")))
-       (list (geometry shape extent))]
-      [(and streets? (memv type '(2 3)) (member kind street-kinds)
-            (not (eqv? (tag #"tunnel" 7) 1)))
-       (for/list ([path (geometry shape extent)])
-         (define points (if (= type 3) (append path (list (first path))) path))
-         (road points (equal? kind #"runway")))]
-      [else '()]))
-
-  (if (or water? streets?) (append-map feature-shapes (repeated layer 2)) '()))
+  (cond
+    [(member (field layer 1) '(#"ocean" #"water_polygons"))
+     (define keys (list->vector (repeated layer 3)))
+     (define tag-values (list->vector (map fields (repeated layer 4))))
+     (define extent (field layer 5 4096))
+     (define (water-polygon raw-feature)
+       (define feature (fields raw-feature))
+       (define tags
+         (for/hash ([pair (in-slice 2 (read-all (field feature 2 #"") varint))])
+           (values (vector-ref keys (first pair)) (vector-ref tag-values (second pair)))))
+       (and (eqv? (field feature 3) 3)
+            (not (equal? (field (hash-ref tags #"kind" '()) 1) #"glacier"))
+            (geometry (field feature 4) extent)))
+     (filter-map water-polygon (repeated layer 2))]
+    [else '()]))
 
 (define vector-host (or (getenv "RACKET_FLIGHT_VECTOR_HOST") "vector.openstreetmap.org"))
 (define vector-path (or (getenv "RACKET_FLIGHT_VECTOR_PATH") "/shortbread_v1/"))
