@@ -144,8 +144,8 @@
 ;; The short delta wing (low lift slope) keeps the physics steady even at
 ;; its top speed of about 4200 m/s.
 (define TEST-PLANE
-  (make-airframe "Test" 5000 2205000 20 0.010 0.22
-                 0.000445 2.4 (/ (* 45 pi) 180) 3000))
+  (make-airframe "Test" 5000 220500000 20 0.010 0.22
+                 0.000445 2.4 (/ (* 45 pi) 180) 3000000))
 
 
 ; MODULE EXPORTS
