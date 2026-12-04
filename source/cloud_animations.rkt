@@ -183,7 +183,7 @@
 (define cloud-animation-width 960)
 (define cloud-animation-height 540)
 (define cloud-center-x (/ cloud-animation-width 2))
-(define cloud-center-y (/ cloud-animation-height 2))
+(define cloud-center-y 120)
 (define cloud-tick-seconds 1/30)
 (define cloud-grow-ticks 150)     ;150 / 30 = 5s from centre to side
 (define cloud-exit-ticks 70)      ;another 70 ticks to leave the screen
@@ -401,12 +401,9 @@
 
 
 
-;; @START-ANIMATION
-;press run. space = pause/resume; r = restart; escape = stop.
-(define finished-cloud-world
-  (run-cloud-animation start-cloud-world))
+;; Use run-cloud-animation with start-cloud-world to open the demo.
 
-(provide start-cloud-world
+(provide CloudWorld start-cloud-world
          cloud-animation-tick
          cloud-animation-key
          draw-cloud-layer

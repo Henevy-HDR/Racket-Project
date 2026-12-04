@@ -207,7 +207,7 @@
          (make-posn 480 170)
          (make-posn 660 120)
          (make-posn 590 120))
-   cockpit-canvas)
+   cockpit-canvas))
 
 
 
@@ -1114,14 +1114,19 @@
 (define AIRSPEED (scale 0.7 airspeed))
 (define VERTICAL-SPEED (scale 0.7 vertical-speed))
 (define HORIZON (scale 1 horizon))
-(define CLOUD (rotate 3 (scale 0.8 cloud)))
-(define CLOUD-DEFINED (rotate -3 (scale 0.7 cloud-defined)))
 
 
 (: compose-cockpit (Image Image Image Image Image Image Image Image -> Image))
 ;; Places instrument images in the original layout, applying display scales.
 (define (compose-cockpit yoke-image throttle-image compass-image altimeter-image
                          airspeed-image vspeed-image horizon-image map-image)
+  (compose-cockpit-over day-canvas yoke-image throttle-image compass-image
+                        altimeter-image airspeed-image vspeed-image horizon-image map-image))
+
+(: compose-cockpit-over (Image Image Image Image Image Image Image Image Image -> Image))
+;; Places the cockpit frame and instruments over the completed windshield view.
+(define (compose-cockpit-over background yoke-image throttle-image compass-image altimeter-image
+                             airspeed-image vspeed-image horizon-image map-image)
   (place-images (list yoke-image
                       (scale 0.8 throttle-image)
                       (scale 0.7 compass-image)
@@ -1140,7 +1145,7 @@
                       (make-posn 480 290)    ;horizon
                       (make-posn 835 415)    ;map-area
                       (make-posn 480 270))   ;cockpit
-                day-canvas))
+                background))
 
 ;; @COCKPIT-PREVIEW
 (define COCKPIT-PREVIEW
@@ -1151,4 +1156,5 @@
 
 ;; Public drawing interface; individual artwork pieces remain internal.
 (provide render-yoke render-throttle render-compass render-altimeter render-airspeed
-         render-vspeed render-horizon compose-cockpit map-area COCKPIT-PREVIEW)
+         render-vspeed render-horizon compose-cockpit compose-cockpit-over
+         day-canvas map-area COCKPIT-PREVIEW)

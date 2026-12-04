@@ -16,6 +16,8 @@
 (require "controls.rkt")
 (require "cockpit-instruments.rkt")
 (require "render.rkt")
+(require "cloud_animations.rkt")
+(require "windshield_rain.rkt")
 (require "crash.rkt")
 (require "launcher-menu.rkt")
 (require (only-in "map_point_picker.rkt"
@@ -43,7 +45,7 @@
    horizon-detail-color horizon-aircraft horizon-window-outline horizon-landscape
    horizon-window horizon-base horizon-ground-color horizon-sky-color
    WHEEL THROTTLE COMPASS ALTIMETER AIRSPEED VERTICAL-SPEED HORIZON
-   throttle compass altimeter airspeed vertical-speed horizon cockpit day-canvas))
+   throttle compass altimeter airspeed vertical-speed horizon cockpit))
 
 (require/expose "crash.rkt"
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
@@ -54,7 +56,7 @@
 (require/expose "main.rkt"
   (INITIAL-POSITION make-flight-view flight-view-grounded?
    flight-view-departure flight-view-arrival flight-view-map-image
-   update-flight-map make-tile-request))
+   update-flight-map make-tile-request flight-view-glass flight-view-clouds))
 
 ;; PHYSICS ENGINE (physics.rkt)
 
@@ -916,7 +918,8 @@
    (make-flight-view (flight-view-aircraft ROUTE-TEST-FLIGHT) CESSNA-172 960 540
                      #true ROUTE-TEST-COCKPIT-TILE map-area
                      (flight-view-departure ROUTE-TEST-FLIGHT)
-                     (flight-view-arrival ROUTE-TEST-FLIGHT))))
+                     (flight-view-arrival ROUTE-TEST-FLIGHT)
+                     start-cloud-world dry-windshield)))
  (render-map (add_marker_to_map ROUTE-TEST-DEPARTURE 0 ROUTE-TEST-COCKPIT-ZOOM ROUTE-TEST-TILE)))
 
 ;; Free fall and ground contact
@@ -943,7 +946,8 @@
 (define PARKED-VIEW (initial-flight-view CESSNA-172 960 540))
 (define ROTATION-VIEW
   (make-flight-view (make-aircraft INITIAL-POSITION 0 42 0 8 0 0 100)
-                    CESSNA-172 960 540 #true #false map-area MAP-ORIGIN MAP-ORIGIN))
+                    CESSNA-172 960 540 #true #false map-area MAP-ORIGIN MAP-ORIGIN
+                    start-cloud-world dry-windshield))
 (check-expect (flight-ended? (advance-flight PARKED-VIEW)) #false)
 (check-expect (flight-view-aircraft (control-flight PARKED-VIEW "right")) INITIAL-CONDITION)
 (check-expect (aircraft-pitch (flight-view-aircraft (control-flight PARKED-VIEW "down"))) -1)
@@ -956,5 +960,32 @@
  13)
 (check-expect (flight-view-grounded? (advance-flight ROTATION-VIEW)) #false)
 (check-expect (flight-ended? (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #false #false map-area
-                                             MAP-ORIGIN MAP-ORIGIN))
+                                             MAP-ORIGIN MAP-ORIGIN
+                                             start-cloud-world dry-windshield))
               #true)
+
+
+;; Windshield controls and cockpit integration
+
+(define RAINY-VIEW (control-flight PARKED-VIEW "r"))
+(define WIPING-VIEW (advance-flight (control-flight RAINY-VIEW "V")))
+(define PARKING-VIEW (control-flight WIPING-VIEW "v"))
+(check-expect (windshield-strength (flight-view-glass RAINY-VIEW)) 2)
+(check-expect (windshield-strength (flight-view-glass (control-flight RAINY-VIEW "R"))) 0)
+(check-expect (aircraft-throttle (flight-view-aircraft WIPING-VIEW)) 0)
+(check-expect (aircraft-throttle (flight-view-aircraft (control-flight WIPING-VIEW "w"))) 5)
+(check-expect (windshield-wipers (flight-view-glass (control-flight WIPING-VIEW "w"))) #true)
+(check-expect (windshield-wipers (flight-view-glass PARKING-VIEW)) #false)
+(check-expect (windshield-wiper-phase (flight-view-glass (advance-flight PARKING-VIEW))) 2)
+(check-expect (windshield-wiper-phase (flight-view-glass (resize-flight WIPING-VIEW 1440 900))) 1)
+(check-expect
+ (windshield-wiper-phase
+  (foldl (lambda (tick glass) (windshield-tick glass))
+         (flight-view-glass PARKING-VIEW)
+         (make-list 89 #false)))
+ 0)
+(check-expect (flight-view-clouds (advance-flight PARKED-VIEW)) start-cloud-world)
+(check-expect (equal? (flight-view-clouds (advance-flight ROTATION-VIEW)) start-cloud-world) #false)
+(check-expect (draw-flight PARKED-VIEW) (render-cockpit INITIAL-CONDITION map-area))
+(check-expect (equal? (draw-flight RAINY-VIEW) (draw-flight PARKED-VIEW)) #false)
+(check-expect (image-height (draw-flight (resize-flight WIPING-VIEW 1440 900))) 900)

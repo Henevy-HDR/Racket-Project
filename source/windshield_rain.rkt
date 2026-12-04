@@ -56,9 +56,11 @@
 ;trail: newest point first; phase: individual wobble offset.
 (define-struct glass-bead [x y size age life hold trail phase])
 
-;a windshield is (make-windshield (listof glassbead) natural natural boolean boolean boolean)
-;strength: 1, 2, or 3; paused/wipers/stopped are independent controls.
-(define-struct windshield [beads frame strength paused wipers stopped])
+;strength: 0 for dry, 1 through 3 for rain.
+;wipers is the switch setting; wiper-phase tracks a sweep until the blades park.
+(define-struct windshield [beads frame strength paused wipers wiper-phase stopped])
+
+(define dry-windshield (make-windshield empty 0 0 #false #false 0 #false))
 
 ;distance and boundaries use the positions of the cockpit graphics
 ;the opaque foreground supplies the exact final mask
@@ -103,7 +105,7 @@
                      empty (glass-bead-phase bead))))
 
 (define start-windshield
-  (make-windshield (build-list 110 initial-glass-bead) 0 2 #false #false #false))
+  (make-windshield (build-list 110 initial-glass-bead) 0 2 #false #false 0 #false))
 
 
 
@@ -195,23 +197,24 @@
 (define wiper-length 230)
 (define wiper-left-x 250)
 (define wiper-right-x 710)
+(define wiper-pivot-y 280)
 
 (define (wiper-angle frame)
   (local [(define phase (modulo frame wiper-period))]
-    (+ 30 (* 120 (/ (if (< phase 45) phase (- 90 phase)) 45)))))
+    (* 150 (/ (min phase (- wiper-period phase)) (/ wiper-period 2)))))
 
 (define (wiper-x pivot radius angle)
   (+ pivot (* radius (cos (* pi (/ angle 180))))))
 
 (define (wiper-y radius angle)
-  (- wiper-y (* radius (sin (* pi (/ angle 180))))))
+  (- wiper-pivot-y (* radius (sin (* pi (/ angle 180))))))
 
 (define (in-wiper-sweep? x y pivot frame)
   (local [(define dx (- x pivot))
-          (define dy (- wiper-y y))
+          (define dy (- wiper-pivot-y y))
           (define distance (sqrt (+ (sqr dx) (sqr dy))))
           (define angle (* (/ 180 pi) (acos (/ dx (max 1 distance)))))
-          (define previous (wiper-angle (max 0 (sub1 frame))))
+          (define previous (wiper-angle (modulo (sub1 frame) wiper-period)))
           (define current (wiper-angle frame))]
     (and (>= dy 0) (> distance 100) (< distance (+ wiper-length 5))
          (>= angle (- (min previous current) 3))
@@ -242,67 +245,82 @@
 (define (draw-one-wiper pivot angle scene)
   (scene+line
    (scene+line
-    (scene+line scene pivot wiper-y
+    (scene+line scene pivot wiper-pivot-y
                 (wiper-x pivot 185 angle) (wiper-y 185 angle)
                 (make-pen (make-color 22 30 35 220) 4 "solid" "round" "round"))
-    pivot (- wiper-y 1)
+    pivot (- wiper-pivot-y 1)
     (wiper-x pivot 185 angle) (- (wiper-y 185 angle) 1)
     (make-pen (make-color 127 142 149 190) 1 "solid" "round" "round"))
    (wiper-x pivot 115 angle) (wiper-y 115 angle)
    (wiper-x pivot wiper-length angle) (wiper-y wiper-length angle)
    (make-pen (make-color 12 20 25 245) 6 "solid" "round" "round")))
 
+(define (wipers-moving? world)
+  (or (windshield-wipers world) (> (windshield-wiper-phase world) 0)))
+
 (define (draw-wipers world scene)
-  (if (windshield-wipers world)
-      (draw-one-wiper wiper-left-x (wiper-angle (windshield-frame world))
-        (draw-one-wiper wiper-right-x (wiper-angle (windshield-frame world)) scene))
+  (if (wipers-moving? world)
+      (draw-one-wiper wiper-left-x (wiper-angle (windshield-wiper-phase world))
+        (draw-one-wiper wiper-right-x (wiper-angle (windshield-wiper-phase world)) scene))
       scene))
 
 
 
 ;; @ANIMATION-UPDATE
 (define (rain-arrivals world)
-  (cond [(= (windshield-strength world) 1)
+  (cond [(zero? (windshield-strength world)) 0]
+        [(= (windshield-strength world) 1)
          (if (= (modulo (windshield-frame world) 3) 0) 1 0)]
         [(= (windshield-strength world) 2) 1]
         [else 3]))
 
-(define (next-rain-beads world)
+(define (next-rain-beads world next-phase)
   (local [(define moved (filter bead-alive? (map advance-bead (windshield-beads world))))
           (define arrived (build-list (rain-arrivals world) new-glass-bead))
           (define beads (keep-trail (append arrived moved) rain-max-beads))]
-    (if (windshield-wipers world)
-        (wipe-beads beads (add1 (windshield-frame world)))
+    (if (wipers-moving? world)
+        (wipe-beads beads next-phase)
         beads)))
 
 (define (windshield-tick world)
   (if (or (windshield-paused world) (windshield-stopped world))
       world
-      (make-windshield (next-rain-beads world) (add1 (windshield-frame world))
-                       (windshield-strength world) #false
-                       (windshield-wipers world) #false)))
+      (local [(define next-phase
+                (if (wipers-moving? world)
+                    (modulo (add1 (windshield-wiper-phase world)) wiper-period)
+                    0))]
+        (make-windshield (next-rain-beads world next-phase) (add1 (windshield-frame world))
+                         (windshield-strength world) #false
+                         (windshield-wipers world) next-phase #false))))
+
+(define (set-rain-strength world strength)
+  (make-windshield (windshield-beads world) (windshield-frame world)
+                   strength (windshield-paused world) (windshield-wipers world)
+                   (windshield-wiper-phase world) (windshield-stopped world)))
+
+(define (toggle-wipers world)
+  (make-windshield (windshield-beads world) (windshield-frame world)
+                   (windshield-strength world) (windshield-paused world)
+                   (not (windshield-wipers world)) (windshield-wiper-phase world)
+                   (windshield-stopped world)))
 
 (define (windshield-key world key)
   (cond
     [(key=? key " ")
      (make-windshield (windshield-beads world) (windshield-frame world)
                       (windshield-strength world) (not (windshield-paused world))
-                      (windshield-wipers world) (windshield-stopped world))]
-    [(or (key=? key "w") (key=? key "w"))
-     (make-windshield (windshield-beads world) (windshield-frame world)
-                      (windshield-strength world) (windshield-paused world)
-                      (not (windshield-wipers world)) (windshield-stopped world))]
+                      (windshield-wipers world) (windshield-wiper-phase world)
+                      (windshield-stopped world))]
+    [(or (key=? key "w") (key=? key "W")) (toggle-wipers world)]
     [(or (key=? key "1") (key=? key "2") (key=? key "3"))
-     (make-windshield (windshield-beads world) (windshield-frame world)
-                      (string->number key) (windshield-paused world)
-                      (windshield-wipers world) (windshield-stopped world))]
-    [(or (key=? key "r") (key=? key "r"))
+     (set-rain-strength world (string->number key))]
+    [(or (key=? key "r") (key=? key "R"))
      (make-windshield empty 0 (windshield-strength world) #false
-                      (windshield-wipers world) #false)]
+                      (windshield-wipers world) 0 #false)]
     [(key=? key "escape")
      (make-windshield (windshield-beads world) (windshield-frame world)
                       (windshield-strength world) (windshield-paused world)
-                      (windshield-wipers world) #true)]
+                      (windshield-wipers world) (windshield-wiper-phase world) #true)]
     [else world]))
 
 
@@ -390,7 +408,7 @@
 
 
 ;; @CHECK-EXPECTS
-(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false #false))) 7)
+(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false 0 #false))) 7)
 (check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
 (check-expect (windshield-strength (windshield-key start-windshield "3")) 3)
 (check-expect (windshield-beads (windshield-key start-windshield "r")) empty)
@@ -398,15 +416,23 @@
 (check-expect (windshield-key start-windshield "x") start-windshield)
 (check-expect (on-glass? 480 100) #false)
 (check-expect (on-glass? 300 100) #true)
-(check-expect (wiper-angle 0) 30)
+(check-expect (wiper-angle 0) 0)
 (check-expect (wiper-angle 45) 150)
-(check-expect (wiper-angle 90) 30)
+(check-expect (wiper-angle 90) 0)
 
-;press run to open the animation. close the window or press escape to stop.
-(define finished-windshield
-  (run-windshield start-windshield))
+(define bead-in-sweep (make-glass-bead 250 120 1 0 100 30 empty 0))
+(define bead-outside-sweep (make-glass-bead 330 120 1 0 100 30 empty 0))
+(check-expect (wipe-beads (list bead-in-sweep bead-outside-sweep) 27)
+              (list bead-outside-sweep))
 
-(provide start-windshield
+;; Use run-windshield with start-windshield to open the demo.
+
+(provide Windshield start-windshield
+         dry-windshield
+         set-rain-strength
+         toggle-wipers
+         windshield-wipers
+         windshield-wiper-phase
          windshield-tick
          windshield-key
          draw-windshield-water

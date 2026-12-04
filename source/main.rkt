@@ -28,6 +28,8 @@
 (require "crash.rkt")
 (require "crash-audio.rkt")
 (require "mapping.rkt")
+(require "cloud_animations.rkt")
+(require "windshield_rain.rkt")
 
 ;; DATA DEFINITIONS
 ;; Aircraft and its Position structure are declared in model.rkt.
@@ -40,12 +42,13 @@
 ;; The worker puts the tile in the image box after a successful download.
 (define-struct tile-request ([key String] [download (predicate promise?)] [image (predicate box?)]))
 
-;; A FlightView stores the aircraft, airframe, viewport and current map state.
+;; A FlightView stores the aircraft, airframe, viewport, route, map and windshield view.
 (define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
                            [width Integer] [height Integer] [grounded? Boolean]
                            [map-request (mixed Boolean TileRequest)]
                            [map-image Image]
-                           [departure DegreeCoordinate] [arrival DegreeCoordinate]))
+                           [departure DegreeCoordinate] [arrival DegreeCoordinate]
+                           [clouds CloudWorld] [glass Windshield]))
 
 ;; A FlightScene is a takeoff roll, airborne flight, or crash sequence.
 (define-type FlightScene (mixed FlightView Crash))
@@ -80,7 +83,7 @@
 ;; Starts the chosen airframe at rest on the ground in the given viewport.
 (define (initial-route-flight-view plane-type width height departure arrival)
   (make-flight-view INITIAL-CONDITION plane-type width height #true #false map-area
-                    departure arrival))
+                    departure arrival start-cloud-world dry-windshield))
 
 (: resize-flight (FlightView Integer Integer -> FlightView))
 ;; Changes the viewport dimensions and preserves the in-flight aircraft state.
@@ -88,15 +91,17 @@
   (make-flight-view (flight-view-aircraft flight) (flight-view-airframe flight)
                     width height (flight-view-grounded? flight)
                     (flight-view-map-request flight) (flight-view-map-image flight)
-                    (flight-view-departure flight) (flight-view-arrival flight)))
+                    (flight-view-departure flight) (flight-view-arrival flight)
+                    (flight-view-clouds flight) (flight-view-glass flight)))
 
-(: with-flight-aircraft (FlightView Aircraft Boolean -> FlightView))
-;; Updates the aircraft and its ground status while preserving the view and route.
-(define (with-flight-aircraft flight plane grounded?)
+(: with-flight-state (FlightView Aircraft Boolean CloudWorld Windshield -> FlightView))
+;; Updates the moving parts of the flight while preserving viewport, map and route.
+(define (with-flight-state flight plane grounded? clouds glass)
   (make-flight-view plane (flight-view-airframe flight)
                     (flight-view-width flight) (flight-view-height flight) grounded?
                     (flight-view-map-request flight) (flight-view-map-image flight)
-                    (flight-view-departure flight) (flight-view-arrival flight)))
+                    (flight-view-departure flight) (flight-view-arrival flight)
+                    clouds glass))
 
 (: advance-flight (FlightView -> FlightView))
 ;; Applies the ground constraint until the physics produces positive altitude.
@@ -106,15 +111,21 @@
           (define grounded? (flight-view-grounded? flight))
           (define next
             (if grounded? (step-ground-aircraft plane-type plane DT)
-                (update-world plane-type plane)))]
-    (with-flight-aircraft flight next (and grounded? (ground-reached? next)))))
+                (update-world plane-type plane)))
+          (define still-grounded? (and grounded? (ground-reached? next)))
+          (define clouds (flight-view-clouds flight))]
+    (with-flight-state flight next still-grounded?
+                       (if still-grounded? clouds (cloud-animation-tick clouds))
+                       (windshield-tick (flight-view-glass flight)))))
 
 (: control-flight (FlightView KeyEvent -> FlightView))
 ;; Applies flight controls. The wheels keep the wings level on the ground.
 (define (control-flight flight key)
   (local [(define grounded? (flight-view-grounded? flight))
           (define controlled (handle-key (flight-view-aircraft flight) key))]
-    (with-flight-aircraft flight (if grounded? (set-roll controlled 0) controlled) grounded?)))
+    (with-flight-state flight (if grounded? (set-roll controlled 0) controlled) grounded?
+                       (flight-view-clouds flight)
+                       (handle-windshield-key (flight-view-glass flight) key))))
 
 (: update-flight-map (FlightView -> FlightView))
 ;; Request one tile at a time. A new tile or zoom replaces the previous image.
@@ -148,14 +159,17 @@
                           (render-map
                            (add_marker_to_map (distance->degree-coord position departure)
                                               (- (aircraft-heading plane)) zoom tile)))
-                      departure (flight-view-arrival flight))))
+                      departure (flight-view-arrival flight)
+                      (flight-view-clouds flight) (flight-view-glass flight))))
 
 (: draw-flight (FlightView -> Image))
 ;; Renders the current aircraft's instruments in the fullscreen viewport.
 (define (draw-flight flight)
-  (render-cockpit-to-fit (flight-view-aircraft flight)
-                        (flight-view-width flight) (flight-view-height flight)
-                        (flight-view-map-image flight)))
+  (render-cockpit-over-to-fit
+   (flight-view-aircraft flight)
+   (flight-view-width flight) (flight-view-height flight)
+   (flight-view-map-image flight)
+   (render-windshield (flight-view-clouds flight) (flight-view-glass flight))))
 
 (: flight-ended? (FlightView -> Boolean))
 ;; Detects ground contact after the aircraft has been airborne.

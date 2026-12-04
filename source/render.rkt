@@ -11,6 +11,8 @@
 (require sludges)
 (require "model.rkt")
 (require "cockpit-instruments.rkt")
+(require "cloud_animations.rkt")
+(require "windshield_rain.rkt")
 
 ;; Modified state variables: none. These functions return converted values
 ;; or images without changing the aircraft or advancing the simulation.
@@ -47,7 +49,12 @@
 ;; Draws every instrument from the same aircraft snapshot.
 ;; Physics retains SI units; only drawing converts to cockpit units.
 (define (render-cockpit plane map-image)
-  (compose-cockpit
+  (render-cockpit-over plane map-image day-canvas))
+
+(: render-cockpit-over (Aircraft Image Image -> Image))
+(define (render-cockpit-over plane map-image background)
+  (compose-cockpit-over
+   background
    (render-yoke (aircraft-roll plane))
    (render-throttle (aircraft-throttle plane))
    (render-compass (aircraft-heading plane))
@@ -57,18 +64,29 @@
    (render-horizon (aircraft-pitch plane) (aircraft-roll plane))
    map-image))
 
+(: render-windshield (CloudWorld Windshield -> Image))
+;; Draws the outside scene and the effects on the glass in cockpit coordinates.
+(define (render-windshield clouds glass)
+  (local [(define strength (windshield-strength glass))
+          (define sky (if (zero? strength) day-canvas cloudy-day))
+          (define outside (overlay (draw-cloud-layer clouds) sky))]
+    (overlay (draw-windshield-water glass)
+             (draw-air-streaks (* 22 strength) (windshield-frame glass) outside))))
+
 (: render-cockpit-to-fit (Aircraft Integer Integer Image -> Image))
-;; Keeps the instrument panel in proportion and fills the rest of the viewport.
 (define (render-cockpit-to-fit plane width height map-image)
-  (local [(define cockpit (render-cockpit plane map-image))
+  (render-cockpit-over-to-fit plane width height map-image day-canvas))
+
+(: render-cockpit-over-to-fit (Aircraft Integer Integer Image Image -> Image))
+;; Keeps the instrument panel in proportion and fills the rest of the viewport.
+(define (render-cockpit-over-to-fit plane width height map-image background)
+  (local [(define cockpit (render-cockpit-over plane map-image background))
           (define size (min (/ width (image-width cockpit))
                             (/ height (image-height cockpit))))]
     (place-image (scale size cockpit) (/ width 2) (/ height 2)
                  (rectangle width height "solid" (make-color 17 21 25)))))
 
-
 ;; These functions are non-recursive; no termination arguments are needed.
 
-(provide render-cockpit render-cockpit-to-fit render-map map-area
-         metres-to-feet mps-to-knots mps-to-feet-per-minute)
-
+(provide render-cockpit render-cockpit-to-fit render-cockpit-over-to-fit render-windshield
+         render-map map-area metres-to-feet mps-to-knots mps-to-feet-per-minute)
