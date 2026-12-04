@@ -6,7 +6,6 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Opens the fullscreen menu and starts the selected flight.
 ; Homemade with passion by: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-;; TODO ADD MAP COORDINATES FOR EDO -- DONE
 
 (require sludges)
 (require 2htdp/universe)

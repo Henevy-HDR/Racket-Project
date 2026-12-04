@@ -18,8 +18,9 @@ HOW THE TERRAIN IS DRAWN
 
 Tiles: the world map is cut into square tiles (see Tile in terrain-data.rkt).
 Around the plane we use a 3 × 3 block of detailed tiles (zoom 12, about 7 km
-wide in Switzerland) and a 3 × 3 block of coarse tiles (zoom 10, four times
-as wide) that reaches the horizon. update-terrain! asks for them on every
+wide in Switzerland) and a bigger block of coarse tiles (zoom 10, four times
+as wide) that reaches towards the horizon: render-distance tiles on each
+side of the plane's own tile. update-terrain! asks for them on every
 simulation step, and terrain-data.rkt downloads them in the background.
 
 Ground: each tile is a grid of cells, and each cell is drawn as two
@@ -40,6 +41,14 @@ it (the painter's algorithm).
 
 
 ;; CONSTANTS
+
+;; How far the ground reaches: the number of coarse tiles (about 27 km wide in
+;; Switzerland) drawn on each side of the plane's own coarse tile. 1 draws a
+;; 3 × 3 block that ends 27 to 54 km away, 2 a 5 × 5 block (54 to 82 km),
+;; 3 a 7 × 7 block (82 to 109 km). Each step makes a frame slower to draw.
+(define render-distance 1)
+
+;; This should and MUST be left at 1, unless for testing. 
 
 (define near-zoom 12)        ; zoom level of the detailed tiles
 (define far-zoom 10)         ; zoom level of the coarse tiles
@@ -132,31 +141,36 @@ it (the painter's algorithm).
   (define size (expt 2 (tile-zoom tile)))
   (location (/ (+ (tile-x tile) x) size) (/ (+ (tile-y tile) y) size)))
 
-;; tiles-around : Aircraft DegreeCoordinate Natural -> (ListOf Tile)
-;; The 3 × 3 block of tiles of the zoom level around the plane. The offsets
-;; start at 0, so the plane's own tile comes first and is downloaded first.
-(define (tiles-around plane departure zoom)
+;; tiles-around : Aircraft DegreeCoordinate Natural Natural -> (ListOf Tile)
+;; The square block of tiles of the zoom level around the plane, with reach
+;; tiles on each side of the plane's own tile. The offsets go 0, -1, 1, -2,
+;; 2, ..., so the plane's own tile comes first and is downloaded first.
+;; Example: reach 1 gives the 3 × 3 block, reach 2 the 5 × 5 block.
+(define (tiles-around plane departure zoom reach)
   (match-define (tile _ x y) (tile-at (plane-location plane departure) zoom))
-  (for*/list ([dy '(0 -1 1)] [dx '(0 -1 1)])
+  (define offsets (sort (range (- reach) (add1 reach)) < #:key abs))
+  (for*/list ([dy offsets] [dx offsets])
     (tile zoom (+ x dx) (+ y dy))))
 
 ;; update-terrain! : Aircraft DegreeCoordinate -> Void
 ;; Asks terrain-data.rkt for the tiles of the current view, the most
 ;; important first: the heights at the departure (the ground level that the
-;; altitude is measured from), the coarse heights (they reach the horizon),
-;; the detailed heights, and last the water and roads of the detailed tiles.
+;; altitude is measured from), the 3 × 3 coarse heights around the plane
+;; (each covers 16 detailed tiles), the detailed heights, the water and
+;; roads of the detailed tiles, and last the rest of the coarse heights, out
+;; to render-distance. Asking twice for a tile does no harm.
 ;; Called on every simulation step.
 ;; Modified state variables: tiles and loading in terrain-data.rkt.
 (define (update-terrain! plane departure)
-  (define near (tiles-around plane departure near-zoom))
-  (define far (tiles-around plane departure far-zoom))
+  (define near (tiles-around plane departure near-zoom 1))
   ;; keys : Layer (ListOf Tile) -> (ListOf Key)
   (define (keys layer tiles) (map (lambda (tile) (cons layer tile)) tiles))
   (request-scenery!
    (append (keys 'elevation (list (tile-at (departure-location departure) near-zoom)))
-           (keys 'elevation far)
+           (keys 'elevation (tiles-around plane departure far-zoom 1))
            (keys 'elevation near)
-           (keys 'features near))))
+           (keys 'features near)
+           (keys 'elevation (tiles-around plane departure far-zoom render-distance)))))
 
 
 ;; 3. GROUND HEIGHTS
@@ -405,8 +419,8 @@ it (the painter's algorithm).
 ;; height at the departure.
 (define (draw-scenery plane departure ground)
   (define camera (make-camera plane departure ground))
-  (define detailed (filter loaded? (tiles-around plane departure near-zoom)))
-  (define coarse (filter loaded? (tiles-around plane departure far-zoom)))
+  (define detailed (filter loaded? (tiles-around plane departure near-zoom 1)))
+  (define coarse (filter loaded? (tiles-around plane departure far-zoom render-distance)))
   (define pieces
     (append-map (lambda (tile) (tile-pieces tile camera detailed)) (append coarse detailed)))
   (define bitmap (make-bitmap width height))

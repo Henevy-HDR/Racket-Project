@@ -138,14 +138,14 @@
                  0.085 3.3 (/ (* 22 pi) 180) 300))
 
 ;; Test plane with impossible numbers, for testing (not a real aircraft).
-;; Its 2.2 MN of thrust is 45 times its weight, and it cruises at Mach 9
-;; (3000 m/s). The thrust is twice the drag at cruise speed, so like the
-;; other planes it cruises at half throttle. It stalls only at 45 degrees.
-;; The short delta wing (low lift slope) keeps the physics steady even at
-;; its top speed of about 4200 m/s.
+;; Top speed 100 km/s (about Mach 290): 1.2 GN of thrust, 500 times its
+;; weight. The physics starts to wobble (and crash) when speed * wing-area
+;; * lift-slope / mass gets too big, so a plane this fast must be heavy:
+;; at 250 t the wobble would only start above about 255 km/s.
+;; Like the other planes, it cruises at half throttle (top speed / sqrt 2).
 (define TEST-PLANE
-  (make-airframe "Test" 5000 220500000 20 0.010 0.22
-                 0.000445 2.4 (/ (* 45 pi) 180) 3000000))
+  (make-airframe "Test" 250000 1225000000 20 0.010 0.22
+                 0.00004 2.4 (/ (* 45 pi) 180) 70711))
 
 
 ; MODULE EXPORTS
