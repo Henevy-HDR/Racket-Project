@@ -17,7 +17,7 @@
 
 (struct features (water streets) #:transparent)
 
-(define terrain-steps 32)
+(define terrain-steps 16)
 
 ;; Sample ARGB bitmap pixels in row-major order.
 (define (bitmap-samples bitmap positions convert)

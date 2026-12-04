@@ -8,7 +8,7 @@
          "model.rkt" "terrain-data.rkt")
 (provide update-terrain! render-terrain terrain-ready?)
 
-(define zoom 12)
+(define zoom 11)
 (define render-radius 3) ; Tiles on each side of the central tile.
 (define tile-count (expt 2 zoom))
 (define steps terrain-steps)
