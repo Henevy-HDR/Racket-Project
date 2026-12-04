@@ -59,6 +59,24 @@
    update-flight-map make-tile-request flight-view-glass flight-view-clouds
    with-flight-state))
 
+
+;; Terrain test helpers: only private definitions needed by the checks.
+(require (only-in racket/base [cons terrain-pair] [car terrain-first]
+                  [cdr terrain-rest] bytes string->bytes/utf-8))
+(require (only-in net/base64 base64-decode))
+(require (only-in "terrain-data.rkt" tile terrain-steps read-elevation))
+(require/expose "terrain-data.rkt" (read-all varint geometry water-cells))
+(require/expose "terrain.rkt"
+  (location vertex vertex-depth vertex-x map-location tile-at tiles-around
+   wrapped-difference project clip in-front? make-camera))
+
+;; Private weather helpers, exposed only in this test module.
+(require/expose "cloud_animations.rkt"
+  (make-moving-cloud make-cloud-world cloud-scale-at moving-cloud-x
+   make-cloud-group moving-cloud-age advance-cloud cloud-world-clouds))
+(require/expose "windshield_rain.rkt"
+  (make-windshield make-glass-bead windshield-beads on-glass? wiper-angle wipe-beads))
+
 ;; PHYSICS ENGINE (physics.rkt)
 
 ;; Force calculations
@@ -998,3 +1016,97 @@
 (check-expect (draw-flight DRY-VIEW) (render-cockpit INITIAL-CONDITION map-area))
 (check-expect (equal? (draw-flight RAINY-VIEW) (draw-flight DRY-VIEW)) #false)
 (check-expect (image-height (draw-flight (resize-flight WIPING-VIEW 1440 900))) 900)
+
+
+;; GEOGRAPHIC TERRAIN (terrain-data.rkt)
+
+(check-expect (read-all (bytes 172 2) varint) (list 300))
+(define TERRAIN-PATH (first (geometry (bytes 9 0 0 10 20 0) 10)))
+(check-expect (length TERRAIN-PATH) 2)
+(check-within (terrain-first (first TERRAIN-PATH)) 0 0.00001)
+(check-within (terrain-first (second TERRAIN-PATH)) 1 0.00001)
+
+;; A polygon covering the entire tile and an empty water layer.
+(define TERRAIN-WATER-MASK
+  (water-cells (list (list (list (terrain-pair 0 0) (terrain-pair 1 0)
+                                (terrain-pair 1 1) (terrain-pair 0 1))))))
+(check-expect (vector-ref TERRAIN-WATER-MASK 0) #true)
+(check-expect (vector-ref (water-cells empty) 0) #false)
+
+;; Embedded 256 x 256 PNG fixture; every pixel encodes 100.5 m.
+;; No disk access, network request, or additional fixture file is needed.
+(define TERRAIN-PNG
+  (base64-decode (string->bytes/utf-8
+   (string-append
+    "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAACYElEQVR42u3UMQEAAAjDMMQiZM7B"
+    "AA7IEQM9WukM8FOJAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIAB"
+    "AAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABgAGIAAYAGABgAIABAAYAGABgAIAB"
+    "AAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYA"
+    "GABgAIABgAGIAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYA"
+    "GABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABgAEIAQYAGABgAIABAAYAGABgAIABAAYA"
+    "GABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABg"
+    "AIABgAEABgAYAGAAgAEABgAYAGAAgAEABgAYAGAAgAEABgAYAGAAgAEABgAYAGAAgAEABgAYAGAA"
+    "gAEABgAYAGAAgAEABgAYAGAAgAEABgAYAGAAgAGAAQAGABgAYACAAQAGABgAYACAAQAGABgAYACA"
+    "AQAGABgAYACAAQAGABgAYACAAQAGABgAYACAAQAGABgAYACAAQAGABgAYACAAQAGABgAYACAAYAB"
+    "AAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYA"
+    "GABgAIABAAYAGABgAIABAJcFjwkjzgy2EiwAAAAASUVORK5CYII="))))
+(define TERRAIN-HEIGHTS (read-elevation TERRAIN-PNG))
+(check-expect (vector-length TERRAIN-HEIGHTS) (* (add1 terrain-steps) (add1 terrain-steps)))
+(check-within (vector-ref TERRAIN-HEIGHTS 0) 100.5 0.00001)
+
+;; GEOGRAPHIC TERRAIN (terrain.rkt)
+
+(check-expect (tile-at (map-location (make-degree-coordinate 0 0))) (tile 12 2048 2048))
+(check-expect (length (tiles-around (location 2048.5 2048.5))) 9)
+(check-within (wrapped-difference 0.25 4095.75) 0.5 0.00001)
+(define TERRAIN-PROJECTED (project (vertex 0 0 100)))
+(check-expect (list (terrain-first TERRAIN-PROJECTED) (terrain-rest TERRAIN-PROJECTED))
+              (list 480 148))
+(check-expect (clip (list (vertex 0 0 -10) (vertex 1 0 -10) (vertex 0 1 -10))) empty)
+(check-expect (andmap in-front?
+                     (clip (list (vertex 0 0 -10) (vertex 1 0 10) (vertex 0 1 10))))
+              #true)
+(define TERRAIN-CAMERA (make-camera AIRCRAFT-LEVEL (make-degree-coordinate 0 0) 0))
+(check-expect (> (vertex-depth (TERRAIN-CAMERA 2048 2047.9 0)) 0) #true)
+(check-within (vertex-x (TERRAIN-CAMERA 2048 2047.9 0)) 0 0.00001)
+
+;; cloud_animations.rkt — original module checks
+(define example-left-cloud (make-moving-cloud "cloud" -1 0))
+(define example-right-cloud (make-moving-cloud "defined" 1 150))
+(check-expect (cloud-scale-at 0) 1/100)
+(check-expect (cloud-scale-at 150) 1)
+(check-expect (cloud-scale-at 200) 1)
+(check-expect (moving-cloud-x example-left-cloud) 480)
+(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 150)) 0)
+(check-expect (moving-cloud-x example-right-cloud) 960)
+(check-expect (make-cloud-group "defined" 2 1)
+              (list (make-moving-cloud "defined" -1 0)
+                    (make-moving-cloud "defined" 1 0)))
+(check-expect (make-cloud-group "cloud" 1 -1)
+              (list (make-moving-cloud "cloud" -1 0)))
+(check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
+(check-expect (cloud-animation-tick (make-cloud-world empty 10 #true #false))
+              (make-cloud-world empty 10 #true #false))
+(check-expect (cloud-animation-tick (make-cloud-world empty 10 #false #false))
+              (make-cloud-world empty 9 #false #false))
+(check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)
+(check-expect (cloud-world-stopped (cloud-animation-key start-cloud-world "escape")) #true)
+(check-expect (cloud-animation-key start-cloud-world "x") start-cloud-world)
+
+;; windshield_rain.rkt — original module checks
+(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false 0 #false))) 7)
+(check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
+(check-expect (windshield-strength (windshield-key start-windshield "3")) 3)
+(check-expect (windshield-beads (windshield-key start-windshield "r")) empty)
+(check-expect (windshield-stopped (windshield-key start-windshield "escape")) #true)
+(check-expect (windshield-key start-windshield "x") start-windshield)
+(check-expect (on-glass? 480 100) #false)
+(check-expect (on-glass? 300 100) #true)
+(check-expect (wiper-angle 0) 0)
+(check-expect (wiper-angle 45) 150)
+(check-expect (wiper-angle 90) 0)
+
+(define bead-in-sweep (make-glass-bead 250 120 1 0 100 30 empty 0))
+(define bead-outside-sweep (make-glass-bead 330 120 1 0 100 30 empty 0))
+(check-expect (wipe-beads (list bead-in-sweep bead-outside-sweep) 27)
+              (list bead-outside-sweep))

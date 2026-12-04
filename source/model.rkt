@@ -144,7 +144,7 @@
 ;; at 250 t the wobble would only start above about 255 km/s.
 ;; Like the other planes, it cruises at half throttle (top speed / sqrt 2).
 (define TEST-PLANE
-  (make-airframe "Test" 250000 1225000000 20 0.010 0.22
+  (make-airframe "Test" 2500 2225000 20 0.010 0.22
                  0.00004 2.4 (/ (* 45 pi) 180) 70711))
 
 

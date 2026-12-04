@@ -407,24 +407,6 @@
 
 
 
-;; @CHECK-EXPECTS
-(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false 0 #false))) 7)
-(check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
-(check-expect (windshield-strength (windshield-key start-windshield "3")) 3)
-(check-expect (windshield-beads (windshield-key start-windshield "r")) empty)
-(check-expect (windshield-stopped (windshield-key start-windshield "escape")) #true)
-(check-expect (windshield-key start-windshield "x") start-windshield)
-(check-expect (on-glass? 480 100) #false)
-(check-expect (on-glass? 300 100) #true)
-(check-expect (wiper-angle 0) 0)
-(check-expect (wiper-angle 45) 150)
-(check-expect (wiper-angle 90) 0)
-
-(define bead-in-sweep (make-glass-bead 250 120 1 0 100 30 empty 0))
-(define bead-outside-sweep (make-glass-bead 330 120 1 0 100 30 empty 0))
-(check-expect (wipe-beads (list bead-in-sweep bead-outside-sweep) 27)
-              (list bead-outside-sweep))
-
 ;; Use run-windshield with start-windshield to open the demo.
 
 (provide Windshield start-windshield
