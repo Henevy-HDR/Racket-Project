@@ -26,3 +26,11 @@ Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini, as of the 25 November 2026
 Developer notes:
 1) program requires Advanced Student Language.
 2) Sometimes DrRacket has an issue with the three lines that it adds at the top to add metadata, sometimes they do appear in the files and DrRacket cant run until they are removed and re added. currently it should work. 
+
+## Experimental cockpit terrain
+
+In the sandbox, launch `source/launcher.rkt`, select a departure on the map, and choose an aircraft. The cockpit loads scenery in the background and streams more as you fly. The scenery is visual only. Ground contact still uses the simulator's flat-ground model.
+
+The terrain loader keeps tiles only while the scene needs them. Revisiting an area downloads its tiles again.
+
+Scenery uses [OpenStreetMap Shortbread vector tiles](https://shortbread-tiles.org/schema/1.0/) to display water, major roads and runways. The [public OpenStreetMap vector server policy](https://operations.osmfoundation.org/policies/vector/) requires local caching. To test against another Shortbread server, set `RACKET_FLIGHT_VECTOR_HOST` and `RACKET_FLIGHT_VECTOR_PATH` to its HTTPS host and tile path prefix, including the trailing slash. It uses [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) for elevation. See the [elevation source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) or [report an OpenStreetMap issue](https://www.openstreetmap.org/fixthemap).

@@ -41,7 +41,10 @@
 (define (distance->degree-coord posn initial-degree-posn)
   (make-degree-coordinate
    (+ (degree-coordinate-x initial-degree-posn)
-                          (/ (Position-x posn) 111320))
+      (/ (Position-x posn)
+         (* 111320 (cos (degrees->radians
+                         (max -85.051128 (min 85.051128
+                                              (degree-coordinate-y initial-degree-posn))))))))
    (+ (degree-coordinate-y initial-degree-posn)
                           (/ (Position-y posn) 111320))
                           ))
