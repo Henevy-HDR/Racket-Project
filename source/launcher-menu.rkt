@@ -25,7 +25,8 @@
         (make-menu-option QUICKSILVER-MX (bitmap "../resources/images/quicksilver-mx-sprint.png"))
         (make-menu-option PIPER-CUB (bitmap "../resources/images/piper-j3-cub.png"))
         (make-menu-option SR-71 (bitmap "../resources/images/sr71-blackbird.png"))
-        (make-menu-option X-2 (bitmap "../resources/images/bell-x2.png"))))
+        (make-menu-option X-2 (bitmap "../resources/images/bell-x2.png"))
+        (make-menu-option TEST-PLANE (bitmap "../resources/images/bell-x2.png"))))
 
 (define DESIGN-WIDTH 1280)
 (define DESIGN-HEIGHT 800)

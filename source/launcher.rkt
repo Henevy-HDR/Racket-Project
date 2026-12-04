@@ -10,6 +10,7 @@
 
 (require sludges)
 (require 2htdp/universe)
+(require 2htdp/image)
 (require "model.rkt")
 (require "main.rkt")
 (require "launcher-menu.rkt")
@@ -27,6 +28,12 @@
           (initial-route-flight-view chosen (menu-width menu) (menu-height menu)
                                      (pick-points-takeoff points) (pick-points-landing points)))
         (browse-menu-map menu key))))
+
+(: back-to-menu (FlightScene -> Menu))
+;; Leaves the flight for a new launcher menu that fills the same window.
+(define (back-to-menu scene)
+  (local [(define frame (draw-flight-scene scene))]
+    (resize-menu INITIAL-MENU (image-width frame) (image-height frame))))
 
 (: resize-simulator (SimulatorWorld Integer Integer -> SimulatorWorld))
 ;; Sets the initial viewport. A crash scene already has its frozen cockpit image.
@@ -52,8 +59,10 @@
     (name "Racket Fly Simulator")
     (display-mode 'fullscreen resize-simulator)
     (on-tick tick-simulator DT)
+    ;; Escape goes back from a flight to the menu, and quits from the menu.
     (on-key (lambda (world key)
-              (cond [(key=? key "escape") (stop-with world)]
+              (cond [(and (key=? key "escape") (menu? world)) (stop-with world)]
+                    [(key=? key "escape") (back-to-menu world)]
                     [(menu? world) (choose-flight world key)]
                     [else (control-flight-scene world key)])))
     (on-mouse (lambda (world x y event)

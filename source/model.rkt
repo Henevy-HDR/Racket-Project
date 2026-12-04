@@ -135,7 +135,17 @@
 ;; Rocket research plane.
 (define X-2
   (make-airframe "Bell X-2" 11300 66700 24.2 0.025 0.12
-                 0.085 3.3 (/ (* 22 pi) 180) 300))    
+                 0.085 3.3 (/ (* 22 pi) 180) 300))
+
+;; Test plane with impossible numbers, for testing (not a real aircraft).
+;; Its 2.2 MN of thrust is 45 times its weight, and it cruises at Mach 9
+;; (3000 m/s). The thrust is twice the drag at cruise speed, so like the
+;; other planes it cruises at half throttle. It stalls only at 45 degrees.
+;; The short delta wing (low lift slope) keeps the physics steady even at
+;; its top speed of about 4200 m/s.
+(define TEST-PLANE
+  (make-airframe "Test" 5000 2205000 20 0.010 0.22
+                 0.000445 2.4 (/ (* 45 pi) 180) 3000))
 
 
 ; MODULE EXPORTS
@@ -153,7 +163,7 @@
 (provide airframe-zero-aoa-lift airframe-lift-slope)
 (provide airframe-critical-aoa airframe-cruise-speed)
 (provide B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172)
-(provide QUICKSILVER-MX PIPER-CUB SR-71 X-2)
+(provide QUICKSILVER-MX PIPER-CUB SR-71 X-2 TEST-PLANE)
 (provide DegreeCoordinate
          make-degree-coordinate
          degree-coordinate?

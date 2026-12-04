@@ -504,7 +504,8 @@
 ; k. Plane types
 
 (define PLANE-TYPES
-  (list B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172 QUICKSILVER-MX PIPER-CUB SR-71 X-2))
+  (list B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172 QUICKSILVER-MX PIPER-CUB SR-71 X-2
+        TEST-PLANE))
 
 (: cruise-start (Airframe -> Aircraft))
 ;; Creates a level aircraft at 1000 m flying at the plane type's
@@ -806,9 +807,9 @@
 
 ;; LAUNCHER MENU (launcher-menu.rkt)
 
-(check-expect (map airframe-for-key (list "1" "2" "3" "4" "5" "6" "7" "8"))
-              (list B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172 QUICKSILVER-MX PIPER-CUB SR-71 X-2))
-(check-expect (airframe-for-key "9") #false)
+(check-expect (map airframe-for-key (list "1" "2" "3" "4" "5" "6" "7" "8" "9"))
+              (list B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172 QUICKSILVER-MX PIPER-CUB SR-71 X-2
+                    TEST-PLANE))
 (check-expect (airframe-for-key "left") #false)
 (check-expect (airframe-for-key "0") #false)
 (check-expect (image-width (render-menu (resize-menu INITIAL-MENU 1920 1080))) 1920)
