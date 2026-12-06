@@ -1017,6 +1017,39 @@
                                              start-cloud-world dry-windshield))
               #true)
 
+;; Touchdown and takeoff again
+
+(define APPROACH-PLANE
+  (make-aircraft INITIAL-POSITION 1/100 70 0 0 360 -1 0))
+(define APPROACH-VIEW
+  (make-flight-view APPROACH-PLANE CESSNA-172 960 540 #false
+                    ROUTE-TEST-COCKPIT-TILE map-area ROUTE-TEST-DEPARTURE ROUTE-TEST-ARRIVAL
+                    start-cloud-world dry-windshield))
+(define LANDED-VIEW (advance-flight-scene APPROACH-VIEW))
+(define LANDED-PLANE (flight-view-aircraft LANDED-VIEW))
+(define TOUCHDOWN-PLANE (update-world CESSNA-172 APPROACH-PLANE))
+(check-expect (flight-view-grounded? LANDED-VIEW) #true)
+(check-expect (list (aircraft-altitude LANDED-PLANE) (aircraft-vspeed LANDED-PLANE)
+                    (aircraft-pitch LANDED-PLANE) (aircraft-roll LANDED-PLANE))
+              (list 0 0 0 0))
+(check-within (aircraft-airspeed LANDED-PLANE)
+              (calculate-horizontal-speed (aircraft-airspeed TOUCHDOWN-PLANE)
+                                          (aircraft-vspeed TOUCHDOWN-PLANE))
+              0.0001)
+(check-expect (flight-view-grounded? (advance-flight-scene LANDED-VIEW)) #true)
+(check-expect (flight-view-grounded?
+               (advance-flight-scene (control-flight-scene LANDED-VIEW "up"))) #false)
+(check-expect
+ (flight-ended? (advance-flight
+                 (with-flight-state APPROACH-VIEW
+                                    (make-aircraft INITIAL-POSITION 1/100 70 0 0 0 -5 0)
+                                    #false start-cloud-world dry-windshield)))
+ #true)
+(check-expect
+ (flight-ended? (advance-flight
+                 (with-flight-state APPROACH-VIEW (set-roll APPROACH-PLANE 20)
+                                    #false start-cloud-world dry-windshield)))
+ #true)
 
 ;; Windshield controls and cockpit integration
 

@@ -222,7 +222,8 @@ angles are expressed in degrees (converted to radians for trigonometry).
   (...heading...floor...))
 
 (define (normalize-heading heading)
-  (- heading (* 360 (floor (/ heading 360)))))
+  (local [(define wrapped (- heading (* 360 (floor (/ heading 360)))))]
+    (if (= wrapped 360) 0 wrapped)))
 
 ; b. Velocity Calculations
 
@@ -443,24 +444,24 @@ angles are expressed in degrees (converted to radians for trigonometry).
   )
 )
 
+(: constrain-to-ground (Aircraft -> Aircraft))
+;; Sets altitude and vertical speed to zero and keeps horizontal motion.
+(define (constrain-to-ground plane)
+  (make-aircraft (aircraft-position plane) 0
+                 (calculate-horizontal-speed (aircraft-airspeed plane) (aircraft-vspeed plane))
+                 (aircraft-heading plane) (aircraft-pitch plane) (aircraft-roll plane)
+                 0 (aircraft-throttle plane)))
+
 (: step-ground-aircraft (Airframe Aircraft Number -> Aircraft))
-;; Steps a level-wing aircraft from altitude and vertical speed zero. Keeps
-;; the airborne result if it lifts off, or keeps only its horizontal motion.
+;; Rolls on level ground until the nose is raised and the aircraft gains altitude.
 (define (step-ground-aircraft plane-type aircraft dt)
   (local [(define next (step-aircraft plane-type aircraft dt))]
-    (if (> (aircraft-altitude next) 0)
+    (if (and (< 0 (normalize-heading (aircraft-pitch aircraft)) 90)
+             (> (aircraft-altitude next) 0))
         next
-        (make-aircraft (aircraft-position next)
-                       0
-                       (calculate-horizontal-speed (aircraft-airspeed next)
-                                                   (aircraft-vspeed next))
-                       (aircraft-heading next)
-                       (aircraft-pitch next)
-                       (aircraft-roll next)
-                       0
-                       (aircraft-throttle next)))))
+        (constrain-to-ground next))))
 
 ; 6. MODULE EXPORTS
 
 (provide INITIAL-AIRCRAFT)
-(provide step-aircraft step-ground-aircraft)
+(provide step-aircraft step-ground-aircraft constrain-to-ground)

@@ -28,7 +28,7 @@
 (define-struct tile-request ([key String] [download (predicate promise?)] [image (predicate box?)]))
 
 ;; A FlightView stores the aircraft, airframe, viewport, route, map and windshield.
-;; grounded? is #true until takeoff. map-request is #false until the first request.
+;; grounded? is #true while parked or rolling. map-request is #false until the first request.
 (define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
                            [width Integer] [height Integer] [grounded? Boolean]
                            [map-request (mixed Boolean TileRequest)]
@@ -37,8 +37,8 @@
                            [clouds CloudWorld] [glass Windshield]))
 
 ;; A FlightScene is one of:
-;; - FlightView, during takeoff or airborne flight
-;; - Crash, after ground contact
+;; - FlightView, on the ground or in the air
+;; - Crash, after an unsafe touchdown
 ;; Scene handlers use crash? to select the behavior for each case.
 (define-type FlightScene (mixed FlightView Crash))
 
@@ -89,20 +89,46 @@
                     (flight-view-departure flight) (flight-view-arrival flight)
                     clouds glass))
 
+(: safe-touchdown? (Aircraft -> Boolean))
+;; A landing is safe if the descent is sufficiently gentle.
+(define (safe-touchdown? plane)
+  (<= -5 (aircraft-vspeed plane) 0))
+
 (: advance-flight (FlightView -> FlightView))
-;; Steps the aircraft, starts cloud movement at liftoff, and advances the glass.
+;; Advances flight physics and handles successful landings.
 (define (advance-flight flight)
-  (local [(define plane-type (flight-view-airframe flight))
-          (define plane (flight-view-aircraft flight))
+  (local [(define plane (flight-view-aircraft flight))
+          (define type (flight-view-airframe flight))
           (define grounded? (flight-view-grounded? flight))
+
+          ;; Select ground or airborne physics.
           (define next
-            (if grounded? (step-ground-aircraft plane-type plane DT)
-                (update-world plane-type plane)))
-          (define still-grounded? (and grounded? (ground-reached? next)))
-          (define clouds (flight-view-clouds flight))]
-    (with-flight-state flight next still-grounded?
-                       (if still-grounded? clouds (cloud-animation-tick clouds))
-                       (windshield-tick (flight-view-glass flight)))))
+            (if grounded?
+                (step-ground-aircraft type plane DT)
+                (step-aircraft type plane DT)))
+
+          ;; Check whether the aircraft has landed safely.
+          (define landed?
+            (and (not grounded?)
+                 (ground-reached? next)
+                 (safe-touchdown? next)))
+
+          ;; Determine whether the aircraft is on the ground.
+          (define on-ground?
+            (and (ground-reached? next)
+                 (or grounded? landed?)))]
+
+    (with-flight-state
+     flight
+     (if landed?
+         (constrain-to-ground
+          (set-pitch (set-roll next 0) 0))
+         next)
+     on-ground?
+     (if on-ground?
+         (flight-view-clouds flight)
+         (cloud-animation-tick (flight-view-clouds flight)))
+     (windshield-tick (flight-view-glass flight)))))
 
 (: control-flight (FlightView KeyEvent -> FlightView))
 ;; Applies the aircraft and wiper controls. Bank stays at zero on the ground.
@@ -159,13 +185,13 @@
    (render-windshield (flight-view-clouds flight) (flight-view-glass flight))))
 
 (: flight-ended? (FlightView -> Boolean))
-;; Detects ground contact after the aircraft has been airborne.
+;; Detects ground contact that did not transition to a ground roll.
 (define (flight-ended? flight)
   (and (not (flight-view-grounded? flight))
        (ground-reached? (flight-view-aircraft flight))))
 
 (: advance-flight-scene (FlightScene -> FlightScene))
-;; Steps the flight or crash animation. Ground contact freezes the last
+;; Steps the flight or crash animation. A crash freezes the last
 ;; airborne view and starts the sound once, on the transition.
 (define (advance-flight-scene scene)
   (if (crash? scene)
