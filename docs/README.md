@@ -2,6 +2,8 @@
 
 **Group members:** Leonida Ilijoska, Lorenzo Felix, and Edoardo Fiorini
 
+The [user guide](Felix_Lorenzo_PF1_User.md) covers setup, flight controls, and landing.
+
 ## Milestone (25 November 2026)
 
 - Implemented a simplified flight model for thrust, drag, lift, gravity, and stall. The first interactive version started in the air and stopped updating at ground level.
@@ -12,10 +14,10 @@
 ## Changes since the milestone
 
 - Added a fullscreen launcher with eight selectable aircraft: Northrop B-2 Spirit, Boeing 737-800, Supermarine Spitfire Mk IX, Cessna 172 Skyhawk, Quicksilver MX Sprint, Piper J-3 Cub, Lockheed SR-71 Blackbird, and Bell X-2. The proposal used one aircraft. Each preset now supplies its own mass, thrust, wing area, and aerodynamic coefficients through an `Airframe` value, so all eight aircraft can use the same flight model.
-- Added takeoff and landing on flat ground. A gentle, nearly level touchdown returns the aircraft to its ground roll, where it can take off again. A hard or steeply tilted touchdown triggers the crash animation, sound, and game-over screen.
+- Added takeoff and landing on flat ground. At zero altitude, a vertical speed between −5 and 0 m/s returns the aircraft to the ground roll and levels its pitch and bank. The aircraft can take off again. An unsafe touchdown triggers the crash animation, sound, and game-over screen.
 - Integrated the OpenStreetMap prototype into the launcher and cockpit. The menu lets the player pan and zoom the map and select departure and arrival points. The selected departure anchors the cockpit map, which follows the aircraft with a rotating marker and altitude-based zoom. The simulator stores the selected arrival as part of the route. Arrival detection remains unimplemented.
 - Added animated clouds, randomly selected clear or rainy weather, and working windshield wipers. The cockpit uses keyboard controls, with mouse input used for route selection in the launcher. The main simulator has no pause or resume controls.
-- Consolidated the automated checks in [`source/test.rkt`](../source/test.rkt) and expanded the design-recipe documentation. All 282 checks passed with `raco test source/test.rkt` in a macOS GUI session. The route tests use locally generated tiles.
+- Consolidated the automated checks in [`source/test.rkt`](../source/test.rkt) and expanded the design-recipe documentation. `raco test source/test.rkt` passed 280 of 282 checks in a macOS desktop session. Two touchdown expectations still disagree with the implemented landing rule. The route tests use locally generated tiles.
 
 ## Running the final version
 
@@ -25,4 +27,4 @@
 
 ## AI assistance
 
-OpenAI Codex was used to generate the airplanes silhouettes.png under resources/images/
+OpenAI Codex was used to generate the airplanes silhouettes.png under resources/images/ and helped update this README and the user guide.
