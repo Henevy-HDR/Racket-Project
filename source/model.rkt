@@ -4,9 +4,7 @@
 ; Filename: model.rkt
 ; Date: 12 Nov
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-; Purpose: contains all the struct definitions and the program's 
-;          logic functions.
-; TODO: comments and examples for the structs 
+; Purpose: Defines the aircraft state, coordinate types, and airframe presets.
 
 (require sludges)
 
@@ -18,7 +16,8 @@
    [y Number]
    [heading Degree]))
 
-;; Geographic longitude and latitude are signed, unlike the aircraft heading.
+;; A DegreeCoordinate is (make-degree-coordinate Number Number).
+;; x is signed longitude and y is signed latitude, both in degrees.
 (define-struct degree-coordinate [(x Number) (y Number)])
 
 (define-type Degree (number-from-<to 0 360))
@@ -26,9 +25,6 @@
 
 (define-type Throttle (integer-from-to 0 100))
 ;; A Throttle is an Integer in [0, 100], representing engine power percent.
-
-;; IT IS TRHOTTLE NOT INDEXPOWER IT IS THROTTLE NOT INDEX POWER
-;; memo use define-type with integer from to and enum and one of, no define yet pwease 
 
 ;; An Aircraft is
 ;; (make-aircraft Position Number Number Degree Number Number Number Throttle).
@@ -44,7 +40,7 @@
                          (vspeed Number)
                          (throttle Throttle)])
 
-;; Examples of the structured data consumed by the cockpit drawing functions.
+;; Examples for local position and for level and climbing flight.
 (define POSITION-ORIGIN (make-Position 0 0 0))
 (define POSITION-EAST (make-Position 100 200 90))
 (define AIRCRAFT-LEVEL

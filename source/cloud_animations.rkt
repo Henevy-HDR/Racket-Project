@@ -374,8 +374,6 @@
     [to-draw draw-cloud-demo]
     [stop-when cloud-world-stopped]))
 
-
-
 ;; Use run-cloud-animation with start-cloud-world to open the demo.
 
 (provide CloudWorld start-cloud-world

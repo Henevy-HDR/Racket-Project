@@ -47,6 +47,14 @@
    WHEEL THROTTLE COMPASS ALTIMETER AIRSPEED VERTICAL-SPEED HORIZON
    throttle compass altimeter airspeed vertical-speed horizon cockpit))
 
+(require/expose "cloud_animations.rkt"
+  (make-moving-cloud moving-cloud-age moving-cloud-x cloud-scale-at
+   make-cloud-group advance-cloud make-cloud-world cloud-world-clouds))
+
+(require/expose "windshield_rain.rkt"
+  (make-windshield windshield-beads on-glass? wiper-angle
+   make-glass-bead wipe-beads))
+
 (require/expose "crash.rkt"
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
 
@@ -57,7 +65,7 @@
   (INITIAL-POSITION make-flight-view flight-view-grounded?
    flight-view-departure flight-view-arrival flight-view-map-image
    update-flight-map make-tile-request flight-view-glass flight-view-clouds
-   with-flight-state))
+   with-flight-state safe-touchdown?))
 
 
 ;; Terrain test helpers: only private definitions needed by the checks.
@@ -75,13 +83,6 @@
   (make-vertex vertex-depth vertex-x vertex-y project clip in-front? camera-transform
    width height horizon-y focal-length collect-pieces piece-color))
 (require (only-in racket/base make-parallel-thread-pool parallel-thread-pool-close))
-
-;; Private weather helpers, exposed only in this test module.
-(require/expose "cloud_animations.rkt"
-  (make-moving-cloud make-cloud-world cloud-scale-at moving-cloud-x
-   make-cloud-group moving-cloud-age advance-cloud cloud-world-clouds))
-(require/expose "windshield_rain.rkt"
-  (make-windshield make-glass-bead windshield-beads on-glass? wiper-angle wipe-beads))
 
 ;; PHYSICS ENGINE (physics.rkt)
 
@@ -816,6 +817,49 @@
 (check-expect (image-width (render-cockpit-to-fit AIRCRAFT-LEVEL 1920 1080 map-area)) 1920)
 (check-expect (image-height (render-cockpit-to-fit AIRCRAFT-LEVEL 1440 900 map-area)) 900)
 
+;; CLOUD ANIMATION (cloud_animations.rkt)
+
+(define example-left-cloud (make-moving-cloud "cloud" -1 0))
+(define example-right-cloud (make-moving-cloud "defined" 1 150))
+(check-expect (cloud-scale-at 0) 1/100)
+(check-expect (cloud-scale-at 150) 1)
+(check-expect (cloud-scale-at 200) 1)
+(check-expect (moving-cloud-x example-left-cloud) 480)
+(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 150)) 0)
+(check-expect (moving-cloud-x example-right-cloud) 960)
+(check-expect (make-cloud-group "defined" 2 1)
+              (list (make-moving-cloud "defined" -1 0)
+                    (make-moving-cloud "defined" 1 0)))
+(check-expect (make-cloud-group "cloud" 1 -1)
+              (list (make-moving-cloud "cloud" -1 0)))
+(check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
+(check-expect (cloud-animation-tick (make-cloud-world empty 10 #true #false))
+              (make-cloud-world empty 10 #true #false))
+(check-expect (cloud-animation-tick (make-cloud-world empty 10 #false #false))
+              (make-cloud-world empty 9 #false #false))
+(check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)
+(check-expect (cloud-world-stopped (cloud-animation-key start-cloud-world "escape")) #true)
+(check-expect (cloud-animation-key start-cloud-world "x") start-cloud-world)
+
+;; WINDSHIELD WATER AND WIPER DEMO (windshield_rain.rkt)
+
+(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false 0 #false))) 7)
+(check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
+(check-expect (windshield-strength (windshield-key start-windshield "3")) 3)
+(check-expect (windshield-beads (windshield-key start-windshield "r")) empty)
+(check-expect (windshield-stopped (windshield-key start-windshield "escape")) #true)
+(check-expect (windshield-key start-windshield "x") start-windshield)
+(check-expect (on-glass? 480 100) #false)
+(check-expect (on-glass? 300 100) #true)
+(check-expect (wiper-angle 0) 0)
+(check-expect (wiper-angle 45) 150)
+(check-expect (wiper-angle 90) 0)
+
+(define bead-in-sweep (make-glass-bead 250 120 1 0 100 30 empty 0))
+(define bead-outside-sweep (make-glass-bead 330 120 1 0 100 30 empty 0))
+(check-expect (wipe-beads (list bead-in-sweep bead-outside-sweep) 27)
+              (list bead-outside-sweep))
+
 ;; CRASH ANIMATION (crash.rkt)
 
 (define CRASH-EXAMPLE (make-crash AIRCRAFT-LEVEL (rectangle 320 180 "solid" "gray") 1000 0))
@@ -843,7 +887,8 @@
 
 (define ROUTE-TEST-TILE (square 256 "solid" "white"))
 
-;; Install an already loaded tile so the tests never download maps.
+(: with-route-test-tile (Menu -> Menu))
+;; Installs an already loaded tile so route selection can run offline.
 (define (with-route-test-tile menu)
   (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
              (menu-size menu) (menu-foreground menu) (menu-points menu)
@@ -990,6 +1035,45 @@
                                              start-cloud-world dry-windshield))
               #true)
 
+;; Touchdown and takeoff again using the flight step without tile downloads
+
+(check-expect
+ (map (lambda (vspeed)
+        (safe-touchdown? (make-aircraft INITIAL-POSITION 0 70 0 0 0 vspeed 0)))
+      (list -5001/1000 -5 0 1/1000))
+ (list #false #true #true #false))
+
+;; A gentle touchdown levels both pitch and bank as the ground roll starts.
+(define APPROACH-PLANE
+  (make-aircraft INITIAL-POSITION 1/100 70 0 1 20 -1 0))
+(define APPROACH-VIEW
+  (make-flight-view APPROACH-PLANE CESSNA-172 960 540 #false
+                    ROUTE-TEST-COCKPIT-TILE map-area ROUTE-TEST-DEPARTURE ROUTE-TEST-ARRIVAL
+                    start-cloud-world dry-windshield))
+(define LANDED-VIEW (advance-flight APPROACH-VIEW))
+(define LANDED-PLANE (flight-view-aircraft LANDED-VIEW))
+(define TOUCHDOWN-PLANE (update-world CESSNA-172 APPROACH-PLANE))
+(check-expect (flight-view-grounded? LANDED-VIEW) #true)
+(check-expect (flight-ended? LANDED-VIEW) #false)
+(check-expect (list (aircraft-altitude LANDED-PLANE) (aircraft-vspeed LANDED-PLANE)
+                    (aircraft-pitch LANDED-PLANE) (aircraft-roll LANDED-PLANE))
+              (list 0 0 0 0))
+(check-within (aircraft-airspeed LANDED-PLANE)
+              (calculate-horizontal-speed (aircraft-airspeed TOUCHDOWN-PLANE)
+                                          (aircraft-vspeed TOUCHDOWN-PLANE))
+              0.0001)
+(check-expect (flight-view-grounded? (advance-flight LANDED-VIEW)) #true)
+(check-expect (flight-view-grounded?
+               (advance-flight (control-flight-scene LANDED-VIEW "up"))) #false)
+;; Use a descent that still exceeds 5 m/s after the physics step.
+(define HARD-APPROACH-PLANE
+  (make-aircraft INITIAL-POSITION 1/100 70 0 0 0 -6 0))
+(define HARD-TOUCHDOWN-VIEW
+  (advance-flight (with-flight-state APPROACH-VIEW HARD-APPROACH-PLANE
+                                    #false start-cloud-world dry-windshield)))
+(check-expect (< (aircraft-vspeed (flight-view-aircraft HARD-TOUCHDOWN-VIEW)) -5) #true)
+(check-expect (flight-view-grounded? HARD-TOUCHDOWN-VIEW) #false)
+(check-expect (flight-ended? HARD-TOUCHDOWN-VIEW) #true)
 
 ;; Windshield controls and cockpit integration
 
@@ -1132,44 +1216,3 @@
 (check-expect (equal? ENGINE-SINGLE (list (first ENGINE-SERIAL))) #true)
 (check-expect (> (first (piece-color (first ENGINE-PARALLEL)))
                  (first (piece-color (second ENGINE-PARALLEL)))) #true)
-
-;; cloud_animations.rkt — original module checks
-(define example-left-cloud (make-moving-cloud "cloud" -1 0))
-(define example-right-cloud (make-moving-cloud "defined" 1 150))
-(check-expect (cloud-scale-at 0) 1/100)
-(check-expect (cloud-scale-at 150) 1)
-(check-expect (cloud-scale-at 200) 1)
-(check-expect (moving-cloud-x example-left-cloud) 480)
-(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 150)) 0)
-(check-expect (moving-cloud-x example-right-cloud) 960)
-(check-expect (make-cloud-group "defined" 2 1)
-              (list (make-moving-cloud "defined" -1 0)
-                    (make-moving-cloud "defined" 1 0)))
-(check-expect (make-cloud-group "cloud" 1 -1)
-              (list (make-moving-cloud "cloud" -1 0)))
-(check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
-(check-expect (cloud-animation-tick (make-cloud-world empty 10 #true #false))
-              (make-cloud-world empty 10 #true #false))
-(check-expect (cloud-animation-tick (make-cloud-world empty 10 #false #false))
-              (make-cloud-world empty 9 #false #false))
-(check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)
-(check-expect (cloud-world-stopped (cloud-animation-key start-cloud-world "escape")) #true)
-(check-expect (cloud-animation-key start-cloud-world "x") start-cloud-world)
-
-;; windshield_rain.rkt — original module checks
-(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false 0 #false))) 7)
-(check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
-(check-expect (windshield-strength (windshield-key start-windshield "3")) 3)
-(check-expect (windshield-beads (windshield-key start-windshield "r")) empty)
-(check-expect (windshield-stopped (windshield-key start-windshield "escape")) #true)
-(check-expect (windshield-key start-windshield "x") start-windshield)
-(check-expect (on-glass? 480 100) #false)
-(check-expect (on-glass? 300 100) #true)
-(check-expect (wiper-angle 0) 0)
-(check-expect (wiper-angle 45) 150)
-(check-expect (wiper-angle 90) 0)
-
-(define bead-in-sweep (make-glass-bead 250 120 1 0 100 30 empty 0))
-(define bead-outside-sweep (make-glass-bead 330 120 1 0 100 30 empty 0))
-(check-expect (wipe-beads (list bead-in-sweep bead-outside-sweep) 27)
-              (list bead-outside-sweep))

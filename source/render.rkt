@@ -4,8 +4,7 @@
 ; Filename: render.rkt
 ; Date: 12.11.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-; Purpose: imports model.rkt and only contains drawing
-;          functions.
+; Purpose: Composes the cockpit and converts flight values to display units.
 
 (require 2htdp/image)
 (require sludges)
@@ -15,22 +14,16 @@
 (require "windshield_rain.rkt")
 (require "terrain.rkt")
 
-;; Modified state variables: none. These functions return converted values
-;; or images without changing the aircraft or advancing the simulation.
-
-;; metres-to-feet : Number -> Number
 (: metres-to-feet (Number -> Number))
 ;; Converts physics distances to the altimeter's display unit.
 (define (metres-to-feet metres)
   (* metres (/ 1250 381)))
 
-;; mps-to-knots : Number -> Number
 (: mps-to-knots (Number -> Number))
 ;; Converts airspeed in metres/second to knots.
 (define (mps-to-knots speed)
   (* speed (/ 900 463)))
 
-;; mps-to-feet-per-minute : Number -> Number
 (: mps-to-feet-per-minute (Number -> Number))
 ;; Converts vertical speed while preserving its climb/descent sign.
 (define (mps-to-feet-per-minute speed)
@@ -53,6 +46,7 @@
   (render-cockpit-over plane map-image day-canvas))
 
 (: render-cockpit-over (Aircraft Image Image -> Image))
+;; Draws the instruments from one aircraft snapshot over the supplied outside view.
 (define (render-cockpit-over plane map-image background)
   (compose-cockpit-over
    background
@@ -76,6 +70,7 @@
              (draw-air-streaks (* 22 strength) (windshield-frame glass) outside))))
 
 (: render-cockpit-to-fit (Aircraft Integer Integer Image -> Image))
+;; Fits a clear-day cockpit into the given width and height in pixels.
 (define (render-cockpit-to-fit plane width height map-image)
   (render-cockpit-over-to-fit plane width height map-image day-canvas))
 
@@ -99,8 +94,6 @@
                            "right" "bottom" cockpit))
       cockpit)
       )
-
-;; These functions are non-recursive; no termination arguments are needed.
 
 (provide render-cockpit render-cockpit-to-fit render-cockpit-over-to-fit render-windshield
          render-scenery-credit render-map map-area metres-to-feet mps-to-knots

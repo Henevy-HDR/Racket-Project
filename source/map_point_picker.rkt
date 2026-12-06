@@ -10,6 +10,7 @@
 (require "model.rkt")
 (require "mapping.rkt")
 
+;; A PickPoints stores both route endpoints and the view shared by the two panels.
 (define-struct pick-points
   ([takeoff DegreeCoordinate] [landing DegreeCoordinate]
    [center DegreeCoordinate] [zoom Integer]))
@@ -17,7 +18,7 @@
 (define INITIAL-PICK-POINTS (make-pick-points MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN 12))
 
 (: tile-point (Posn Integer Number Number -> DegreeCoordinate))
-;; x and y are fractions across and down the tile.
+;; Converts fractions x and y across and down the tile to longitude and latitude.
 (define (tile-point tile zoom x y)
   (local [(define n (expt 2 zoom))
           (define longitude (- (* 360 (/ (+ (posn-x tile) x) n)) 180))
@@ -26,6 +27,7 @@
     (make-degree-coordinate longitude latitude)))
 
 (: handle-mouse (PickPoints Boolean Number Number -> PickPoints))
+;; Records the clicked point as departure when departure? is true, or as arrival.
 (define (handle-mouse points departure? x y)
   (local [(define center (pick-points-center points))
           (define zoom (pick-points-zoom points))
@@ -36,6 +38,8 @@
                       center zoom)))
 
 (: move-view (PickPoints Integer Integer Integer -> PickPoints))
+;; Moves by a whole-tile offset at the current zoom, then applies the zoom change.
+;; Tile columns wrap at the date line. Tile rows and zoom stop at their limits.
 (define (move-view points dx dy zoom-change)
   (local [(define zoom (pick-points-zoom points))
           (define n (expt 2 zoom))
@@ -49,6 +53,7 @@
                           (tile-point (make-posn x y) zoom 1/2 1/2) next-zoom))))
 
 (: handle-key (PickPoints KeyEvent -> PickPoints))
+;; Arrow keys pan by one tile. Plus and minus change zoom by one level.
 (define (handle-key points key)
   (cond
     [(key=? key "left") (move-view points -1 0 0)]

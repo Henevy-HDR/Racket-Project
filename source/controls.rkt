@@ -4,33 +4,20 @@
 ; Date: 23.11.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Filename: controls.rkt
-; Purpose: converts keyboard input into aircraft pitch, roll and throttle settings, will drive the simulation in main, based on the instrumnets and physics. 
+; Purpose: Converts cockpit keystrokes into aircraft and windshield settings.
 
 (require sludges)
 (require 2htdp/universe)
 (require "model.rkt")
 (require "windshield_rain.rkt")
 
-;; DATA DEFINITIONS
-;; Aircraft, Position, Degree and Throttle are declared in model.rkt.
-;; An Aircraft is
-;; (make-aircraft Position Number Number Degree Number Number Number Throttle).
-;; A Position is (make-Position Number Number Degree), with X east and Y north
-;; in metres. Its heading agrees with the aircraft heading.
-;; A Degree is a Number in [0, 360); a Throttle is an Integer in [0, 100].
-;; Altitude is in metres; airspeed and vertical speed are in metres/second.
-;; Positive pitch means nose-up; positive roll means right bank, in degrees.
-;; KeyEvent is supplied by universe; other inputs and outputs are built-in types.
-;; Existing structs are imported rather than redeclared as incompatible types.
+;; Aircraft and Throttle are defined in model.rkt. Windshield is defined in
+;; windshield_rain.rkt, and KeyEvent comes from 2htdp/universe.
 
 ;; CONTROL STEPS
 (define PITCH-STEP 1)
 (define ROLL-STEP 2)
 (define THROTTLE-STEP 5)
-
-;; Modified state variables: none. Each function returns a new Aircraft value
-;; without mutating the original or advancing physics. No function is recursive,
-;; so no termination argument is needed.
 
 (: with-controls (Aircraft Number Number Throttle -> Aircraft))
 ;; Replaces the control values while preserving the flight state.
@@ -63,7 +50,7 @@
 
 (: handle-key (Aircraft KeyEvent -> Aircraft))
 ;; Arrows change pitch by 1 degree or roll by 2 degrees per keyboard event.
-;; W/S change throttle by 5%; Space zeros pitch and roll, preserving throttle.
+;; W/S change throttle by 5 percentage points. Space levels pitch and roll.
 ;; Settings persist after release. Holding a key uses operating-system repeat.
 ;; Unrecognised keys return the aircraft unchanged. Physics determines changes
 ;; in airspeed, heading, altitude and vertical speed after these control inputs.
@@ -82,7 +69,7 @@
 
 
 (: handle-windshield-key (Windshield KeyEvent -> Windshield))
-;; V toggles the wipers.
+;; V toggles the wiper switch. Other keys preserve the windshield state.
 (define (handle-windshield-key glass key)
   (if (or (key=? key "v") (key=? key "V"))
       (toggle-wipers glass)

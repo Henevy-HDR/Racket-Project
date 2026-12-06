@@ -25,7 +25,7 @@ Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini, as of the 25 November 2026
 
 Developer notes:
 1) program requires Advanced Student Language.
-2) Sometimes DrRacket has an issue with the three lines that it adds at the top to add metadata, sometimes they do appear in the files and DrRacket cant run until they are removed and re added. currently it should work. 
+2) DRracker requires tracing to be disabled. 
 
 ## Experimental cockpit terrain
 

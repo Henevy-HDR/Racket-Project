@@ -20,12 +20,12 @@
 (define focal-length 300)
 (define horizon-y 140)
 (define near-distance #i3.0)
-(define fog-distance 22000)
+(define fog-distance 220000)
 
 ;; Sludges checks the worker-count configuration. One worker disables parallelism.
 (define-type RenderWorkerCount (integer-from-to 1 64))
 (: render-workers RenderWorkerCount)
-(define render-workers 8)
+(define render-workers 16)
 (define render-pool
   (if (> render-workers 1) (make-parallel-thread-pool render-workers) #false))
 

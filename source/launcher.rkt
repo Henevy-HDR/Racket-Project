@@ -1,6 +1,6 @@
-;; The first three lines of this file record DrRacket's language level.
-;; Run this file in DrRacket to choose an aircraft and start a flight.
-#reader(lib "htdp-advanced-reader.ss" "lang")((modname launcher) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
+;; The first three lines of this file were inserted by DrRacket. They record metadata
+;; about the language level of this file in a form that our tools can easily process.
+#reader(lib "htdp-advanced-reader.ss" "lang")((modname launcher) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: launcher.rkt
 ; Date: 30.11.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
@@ -15,11 +15,15 @@
 (require "launcher-menu.rkt")
 (require "map_point_picker.rkt")
 
-;; The menu, flight, and crash sequence share a single fullscreen window.
+;; A SimulatorWorld is one of:
+;; - Menu, while the player chooses a route and aircraft
+;; - FlightScene, once the flight or crash sequence is running
+;; The handlers use menu? to dispatch within one fullscreen window.
 (define-type SimulatorWorld (mixed Menu FlightScene))
 
 (: choose-flight (Menu KeyEvent -> SimulatorWorld))
 ;; Starts the chosen flight at the menu's viewport size when a listed key is pressed.
+;; Other keys go to the map browser, which handles panning and zooming.
 (define (choose-flight menu key)
   (local [(define chosen (airframe-for-key key))]
     (if (airframe? chosen)
@@ -37,11 +41,9 @@
 (: resize-simulator (SimulatorWorld Integer Integer -> SimulatorWorld))
 ;; Sets the initial viewport. A crash scene already has its frozen cockpit image.
 (define (resize-simulator world width height)
-  (begin
-    (configure-fullscreen-canvas)
-    (cond [(menu? world) (resize-menu world width height)]
-          [(flight-view? world) (resize-flight world width height)]
-          [else world])))
+  (cond [(menu? world) (resize-menu world width height)]
+        [(flight-view? world) (resize-flight world width height)]
+        [else world]))
 
 (: tick-simulator (SimulatorWorld -> SimulatorWorld))
 ;; Advances the menu, the flight physics, or the crash animation.
@@ -64,6 +66,7 @@
                     [(key=? key "escape") (back-to-menu world)]
                     [(menu? world) (choose-flight world key)]
                     [else (control-flight-scene world key)])))
+    ;; Only button presses in the menu can select route points.
     (on-mouse (lambda (world x y event)
                 (if (and (menu? world) (mouse=? event "button-down"))
                     (select-menu-point world x y)

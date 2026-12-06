@@ -4,7 +4,7 @@
 
 Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini
 
-The simulator lets you take off and fly from a fullscreen cockpit. You can choose an aircraft, set a departure on the map, and see how throttle, pitch, and bank change your flight. Each aircraft uses the same simplified physics with different aircraft parameters.
+The simulator lets you take off, fly, and land from a fullscreen cockpit. You can choose an aircraft, set a departure on the map, and see how throttle, pitch, and bank change your flight. Each aircraft uses the same simplified physics with different aircraft parameters.
 
 ## Run the simulator
 
@@ -35,4 +35,14 @@ You start parked with zero throttle. Press **W** repeatedly to build power. As t
 
 The airspeed indicator reads in knots, the altimeter in feet, and the vertical speed indicator in feet per minute. The compass shows heading in degrees, and the artificial horizon shows pitch and bank. The marker on the cockpit map shows the aircraft's position and direction. The tile covers a wider area as you climb.
 
-Weather is chosen at the start of each flight. Use **V** to clear the windshield in rain. The scenery may appear gradually as it loads. A descent to zero altitude after takeoff triggers a crash. The scenery is visual, and there is no successful landing procedure. If the map stays blank, check your connection or try again later. You can still fly using the instruments.
+Weather is chosen at the start of each flight. Use **V** to clear the windshield in rain. Terrain elevation appears through the windshield as tiles load. If the map or terrain stays blank, check your connection or try again later. You can still fly using the instruments.
+
+## Land and take off again
+
+1. Reduce throttle with **S** and lower the nose a little with **Down** to begin descending.
+2. As the altimeter approaches zero, raise the nose gently with **Up** to reduce the descent rate. Aim for the vertical speed indicator to be near zero at touchdown.
+3. When you reach zero altitude, a descent of **5 m/s or less** (about **984 ft/min down**) returns the aircraft to the ground roll. Pitch, bank, and vertical speed reset to zero. You can keep rolling or build power for another takeoff.
+
+Touchdown is judged by vertical speed. The simulator uses flat ground at zero altitude. A touchdown outside the safe vertical-speed range starts the crash animation.
+
+The hills you see through the windshield are scenery. Touchdown uses the same flat ground everywhere. After a crash, press **Esc** to return to the aircraft menu.
