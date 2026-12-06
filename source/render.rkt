@@ -97,7 +97,8 @@
                                            (make-color 17 21 25 230))))]
         (place-image/align badge (image-width cockpit) (image-height cockpit)
                            "right" "bottom" cockpit))
-      cockpit))
+      cockpit)
+      )
 
 ;; These functions are non-recursive; no termination arguments are needed.
 

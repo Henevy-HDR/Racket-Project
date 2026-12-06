@@ -1,225 +1,222 @@
-#lang racket/base
+#lang htdp/asl
 
 ;; Geographic windshield scenery. The rest of the simulator is unchanged.
 ;; Original project: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix.
-(require racket/class racket/draw racket/list racket/math
-         (only-in 2htdp/image overlay)
-         (only-in "mapping.rkt" distance->degree-coord)
-         "model.rkt" "terrain-data.rkt")
-(provide update-terrain! render-terrain terrain-ready?)
+(require sludges)
+(require racket/private/reqprov)
+(require (only-in racket/base [cons pair] [car pair-first] [cdr pair-rest]))
+(require (only-in racket/list remove-duplicates))
+(require (only-in racket/math degrees->radians exact-floor exact-round))
+(require (only-in "mapping.rkt" distance->degree-coord))
+(require "model.rkt")
+(require "terrain-data.rkt")
+(require "render-engine.rkt")
 
-;; Calibration data
-(define zoom 12)
-(define render-radius 2) ; Tiles on each side of the central tile.
+;; Geographic configuration. The tile radius determines the coverage width.
+(define-type TerrainZoom (integer-from-to 0 15))
+(define-type TerrainRadius (integer-from-to 0 20))
+(: zoom TerrainZoom)
+(define zoom 11)
+(: render-radius TerrainRadius)
+(define render-radius 2)
 (define tile-count (expt 2 zoom))
 (define steps terrain-steps)
-(define width 960)
-(define height 540)
-(define focal-length 400)
-(define horizon-y 100)
-(define near-distance 3.0)
-(define eye-height 15.0)
+(define eye-height #i2.0)
 
-;; Map positions are measured in fractional Web Mercator tiles (east, south).
-(struct location (x y) #:transparent)
-(struct vertex (x y depth) #:transparent) ; camera coordinates in metres
-(struct piece (depth points color) #:transparent)
+;; Fractional Web Mercator tile coordinates: x east, y south.
+(define-struct location (x y))
 
+;; Clamp latitude at the Mercator projection's north/south limits.
 (define (mercator-latitude coordinates)
-  (degrees->radians (max -85.051128 (min 85.051128 (degree-coordinate-y coordinates)))))
+  (degrees->radians (max #i-85.051128 (min #i85.051128 (degree-coordinate-y coordinates)))))
 
+;; Normalize longitude to one turn. Mercator stretches latitude nonlinearly.
 (define (map-location coordinates)
-  (define lon (/ (+ (degree-coordinate-x coordinates) 180) 360.0))
-  (define lat (mercator-latitude coordinates))
-  (location (* tile-count (- lon (floor lon)))
-            (* tile-count 0.5 (- 1 (/ (log (+ (tan lat) (/ 1.0 (cos lat)))) pi)))))
+  (local [(define lon (/ (+ (degree-coordinate-x coordinates) 180) #i360.0))
+          (define lat (mercator-latitude coordinates))]
+    (make-location (* tile-count (- lon (floor lon)))
+                   (* tile-count #i0.5 (- 1 (/ (log (+ (tan lat) (/ #i1.0 (cos lat)))) pi))))))
 
+;; Use the same coordinate conversion as the cockpit map.
 (define (plane-coordinates plane departure)
   (distance->degree-coord (aircraft-position plane) departure))
 
 (define (tile-at point)
-  (tile zoom (modulo (exact-floor (location-x point)) tile-count)
-        (max 0 (min (sub1 tile-count) (exact-floor (location-y point))))))
+  (make-tile zoom (modulo (exact-floor (location-x point)) tile-count)
+             (max 0 (min (sub1 tile-count) (exact-floor (location-y point))))))
 
-;; Preserve the original centre-first offset ordering.
+;; Centre first, followed by alternating negative and positive offsets.
 (define tile-offsets
-  (cons 0 (append-map (lambda (n) (list (- n) n))
-                      (range 1 (add1 render-radius)))))
+  (cons 0 (foldr append empty (build-list render-radius (lambda (i) (list (- (add1 i)) (add1 i)))))))
 
-;; Wrap east/west at the date line, but never wrap north/south.
+;; Wrap east/west at the date line; north/south must remain inside the map.
 (define (offset-tile t dx dy)
-  (tile zoom (modulo (+ (tile-x t) dx) tile-count) (+ (tile-y t) dy)))
+  (make-tile zoom (modulo (+ (tile-x t) dx) tile-count) (+ (tile-y t) dy)))
 
 (define (tiles-around point)
-  (define centre (tile-at point))
-  (remove-duplicates
-   (for*/list ([dy tile-offsets] [dx tile-offsets]
-               #:when (<= 0 (+ (tile-y centre) dy) (sub1 tile-count)))
-     (offset-tile centre dx dy))))
+  (local [(define centre (tile-at point))
+          (define valid-y
+            (filter (lambda (dy) (<= 0 (+ (tile-y centre) dy) (sub1 tile-count))) tile-offsets))]
+    (remove-duplicates
+     (foldr append empty
+            (map (lambda (dy) (map (lambda (dx) (offset-tile centre dx dy)) tile-offsets)) valid-y)))))
 
-;; update-terrain! : Aircraft DegreeCoordinate -> Void
-;; Request the departure datum, then the nearby tiles. No network I/O here.
+;; Request the departure altitude first, then the nearby tiles; no blocking I/O.
+(: update-terrain! (Aircraft DegreeCoordinate -> Void))
 (define (update-terrain! plane departure)
-  (define nearby (tiles-around (map-location (plane-coordinates plane departure))))
-  (define origin (tile-at (map-location departure)))
-  (request-scenery!
-   (append (map (lambda (t) (cons 'elevation t)) (remove-duplicates (cons origin nearby)))
-           (map (lambda (t) (cons 'features t)) nearby)))
-  (void))
+  (local [(define nearby (tiles-around (map-location (plane-coordinates plane departure))))
+          (define origin (tile-at (map-location departure)))]
+    (request-scenery! (remove-duplicates (cons origin nearby)))))
 
-;; Both elevation and camera grids have (steps + 1) samples per side.
+;; A grid is stored row by row in a vector, with (steps + 1) samples per side.
 (define (grid-ref grid i j)
   (vector-ref grid (+ i (* j (add1 steps)))))
 (define (build-grid sample)
-  (for*/vector ([j (in-range (add1 steps))] [i (in-range (add1 steps))])
-    (sample i j)))
+  (build-vector (sqr (add1 steps))
+                (lambda (k) (sample (remainder k (add1 steps)) (quotient k (add1 steps))))))
 
-;; Use a common sample on shared tile edges. Prefer the east/south tile's
-;; first pixel; use the west/north tile's last pixel when it is unavailable.
-;; All adjoining loaded tiles therefore select the same corner height.
+;; Shared tile edges use the same elevation sample. Prefer the east/south
+;; neighbour's first pixel, with the current tile's last pixel as a fallback.
 (define (edge-samples index)
-  (cond [(zero? index) (list (cons 0 0) (cons -1 steps))]
-        [(= index steps) (list (cons 1 0) (cons 0 steps))]
-        [else (list (cons 0 index))]))
+  (cond [(zero? index) (list (pair 0 0) (pair -1 steps))]
+        [(= index steps) (list (pair 1 0) (pair 0 steps))]
+        [else (list (pair 0 index))]))
 
 (define (corner-height t i j)
-  (for*/or ([ys (edge-samples j)] [xs (edge-samples i)])
-    (define samples (scenery-ref 'elevation (offset-tile t (car xs) (car ys))))
-    (and samples (grid-ref samples (cdr xs) (cdr ys)))))
+  (local [(define candidates
+            (foldr append empty
+                   (map (lambda (ys) (map (lambda (xs) (list xs ys)) (edge-samples i)))
+                        (edge-samples j))))
+          (define (find-height choices)
+            (cond [(empty? choices) #false]
+                  [else
+                   (local [(define xs (first (first choices)))
+                           (define ys (second (first choices)))
+                           (define samples
+                             (scenery-ref (offset-tile t (pair-first xs) (pair-first ys))))]
+                     (if (false? samples) (find-height (rest choices))
+                         (grid-ref samples (pair-rest xs) (pair-rest ys))))]))]
+    (find-height candidates)))
 
-;; Triangle interpolation matches the same diagonal used by the renderer.
+;; Interpolate within the same two triangles used by the mesh, not a bilinear
+;; surface. u and v are the fractional positions within a single grid cell.
 (define (surface-height t x y)
-  (define i (max 0 (min (sub1 steps) (exact-floor (* x steps)))))
-  (define j (max 0 (min (sub1 steps) (exact-floor (* y steps)))))
-  (define u (- (* x steps) i))
-  (define v (- (* y steps) j))
-  (define a (corner-height t i j))
-  (define b (corner-height t (add1 i) j))
-  (define c (corner-height t i (add1 j)))
-  (define d (corner-height t (add1 i) (add1 j)))
-  (if (>= u v)
-      (+ a (* u (- b a)) (* v (- d b)))
-      (+ a (* v (- c a)) (* u (- d c)))))
+  (local [(define i (max 0 (min (sub1 steps) (exact-floor (* x steps)))))
+          (define j (max 0 (min (sub1 steps) (exact-floor (* y steps)))))
+          (define u (- (* x steps) i))
+          (define v (- (* y steps) j))
+          (define a (corner-height t i j))
+          (define b (corner-height t (add1 i) j))
+          (define c (corner-height t i (add1 j)))
+          (define d (corner-height t (add1 i) (add1 j)))]
+    (if (>= u v)
+        (+ a (* u (- b a)) (* v (- d b)))
+        (+ a (* v (- c a)) (* u (- d c))))))
 
-;; Keep the departure datum fixed during a flight, even when new edge
-;; samples arrive. It is recomputed when the departure coordinates change.
-(define departure-key #f)
-(define departure-datum #f)
+;; Fix the departure altitude once per departure, so later tile downloads
+;; cannot move the eye vertically by changing the reference altitude.
+(define departure-key #false)
+(define departure-datum #false)
 (define (departure-height departure)
-  (define p (map-location departure))
-  (unless (equal? p departure-key)
-    (set! departure-key p)
-    (set! departure-datum #f))
-  (define t (tile-at p))
-  (when (and (not departure-datum) (scenery-ref 'elevation t))
-    (set! departure-datum
-          (surface-height t (- (location-x p) (floor (location-x p)))
-                          (- (location-y p) (tile-y t)))))
-  departure-datum)
+  (local [(define p (map-location departure))
+          (define t (tile-at p))]
+    (begin
+      (unless (equal? p departure-key)
+        (begin (set! departure-key p) (set! departure-datum #false)))
+      (when (and (false? departure-datum) (not (false? (scenery-ref t))))
+        (set! departure-datum
+              (surface-height t (- (location-x p) (floor (location-x p)))
+                              (- (location-y p) (tile-y t)))))
+      departure-datum)))
 
+(: terrain-ready? (DegreeCoordinate -> Boolean))
 (define (terrain-ready? departure) (number? (departure-height departure)))
 
-;; CAMERA: turn east/north into right/ahead, then apply pitch and roll.
-(define (rotation angle)
-  (define c (cos (degrees->radians angle)))
-  (define s (sin (degrees->radians angle)))
-  (lambda (x y) (values (- (* x c) (* y s)) (+ (* x s) (* y c)))))
-
+;; Choose the shortest east/west distance across the international date line.
 (define (wrapped-difference x origin)
-  (define d (- x origin))
-  (- d (* tile-count (floor (+ (/ d tile-count) 0.5)))))
+  (local [(define d (- x origin))]
+    (- d (* tile-count (floor (+ (/ d tile-count) #i0.5))))))
 
-(define (make-camera plane departure ground)
-  (define coordinates (plane-coordinates plane departure))
-  (define p (map-location coordinates))
-  (define scale (/ (* 2 pi 6378137 (cos (mercator-latitude coordinates))) tile-count))
-  (define eye (+ ground (aircraft-altitude plane) eye-height))
-  (define turn (rotation (aircraft-heading plane)))
-  (define tilt (rotation (aircraft-pitch plane)))
-  (define bank (rotation (aircraft-roll plane)))
-  (lambda (x y z)
-    (define-values (right ahead)
-      (turn (* scale (wrapped-difference x (location-x p))) (* scale (- (location-y p) y))))
-    (define-values (up depth) (tilt (- z eye) ahead))
-    (define-values (sx sy) (bank right up))
-    (vertex sx sy depth)))
+;; Approximate local metres per tile at the aircraft's latitude. The renderer
+;; receives ordinary Cartesian coordinates and never needs to know geography.
+(define (make-world-position plane departure)
+  (local [(define coordinates (plane-coordinates plane departure))
+          (define p (map-location coordinates))
+          (define metres-per-tile (/ (* 2 pi 6378137 (cos (mercator-latitude coordinates))) tile-count))]
+    (lambda (x y z)
+      (make-vec3 (* metres-per-tile (wrapped-difference x (location-x p)))
+                 (* metres-per-tile (- (location-y p) y)) z))))
 
-;; Near-plane clipping prevents division by zero and inverted polygons.
-(define (in-front? v) (>= (vertex-depth v) near-distance))
-(define (crossing a b)
-  (define t (/ (- near-distance (vertex-depth a)) (- (vertex-depth b) (vertex-depth a))))
-  (vertex (+ (vertex-x a) (* t (- (vertex-x b) (vertex-x a))))
-          (+ (vertex-y a) (* t (- (vertex-y b) (vertex-y a)))) near-distance))
-(define (clip vertices)
-  (define (edge a b)
-    (cond [(and (in-front? a) (in-front? b)) (list b)]
-          [(in-front? a) (list (crossing a b))]
-          [(in-front? b) (list (crossing a b) b)]
-          [else '()]))
-  (append-map edge (cons (last vertices) (drop-right vertices 1)) vertices))
+;; Camera position is local to the aircraft in the horizontal plane.
+(define (aircraft-camera plane ground)
+  (make-camera (make-vec3 0 0 (+ ground (aircraft-altitude plane) eye-height))
+               (aircraft-heading plane) (aircraft-pitch plane) (aircraft-roll plane)))
 
-(define (project v)
-  (define ratio (/ focal-length (vertex-depth v)))
-  (cons (+ (/ width 2) (* ratio (vertex-x v))) (- horizon-y (* ratio (vertex-y v)))))
+;; Illustrative elevation palette (metres above sea level). These colours
+;; are artistic, not measured vegetation, rock or snow coverage.
+(define lowland-color (list 91 129 74))
+(define alpine-color (list 144 157 106))
+(define rock-color (list 151 145 132))
+(define snow-color (list 239 242 244))
 
-(define (visible-piece vertices color-at)
-  (define clipped
-    (cond [(andmap in-front? vertices) vertices]
-          [(ormap in-front? vertices) (clip vertices)]
-          [else '()]))
-  (and (>= (length clipped) 3)
-       (let ([points (map project clipped)])
-         (and (not (or (andmap (lambda (p) (< (car p) 0)) points)
-                       (andmap (lambda (p) (> (car p) width)) points)
-                       (andmap (lambda (p) (< (cdr p) 0)) points)
-                       (andmap (lambda (p) (> (cdr p) height)) points)))
-              (let ([depth (/ (apply + (map vertex-depth clipped)) (length clipped))])
-                (piece depth points (color-at depth)))))))
+;; Linear interpolation blends the palette smoothly instead of drawing
+;; sharp colour boundaries between altitude bands.
+(define (blend-color a b fraction)
+  (map (lambda (x y) (exact-round (+ x (* fraction (- y x))))) a b))
 
-;; Use elevation slope for hill shading and real vector polygons for water.
-(define (terrain-color wet? slope depth)
-  (define fog (min 0.85 (/ depth 22000)))
-  (define shade (max -30 (min 30 (exact-round (/ slope 3)))))
-  (define base (if wet? '(66 118 147) (list (+ 111 shade) (+ 133 shade) (+ 83 shade))))
-  (apply make-object color%
-         (map (lambda (a b) (exact-round (+ (* (- 1 fog) a) (* fog b)))) base '(175 199 208))))
+(define (elevation-color elevation)
+  (cond [(<= elevation 500) lowland-color]
+        [(< elevation 1800)
+         (blend-color lowland-color alpine-color (/ (- elevation 500) 1300))]
+        [(< elevation 2800)
+         (blend-color alpine-color rock-color (/ (- elevation 1800) 1000))]
+        [(< elevation 3600)
+         (blend-color rock-color snow-color (/ (- elevation 2800) 800))]
+        [else snow-color]))
 
-(define (tile-pieces t camera)
-  (define scenery (scenery-ref 'features t))
-  (define water (and scenery (features-water scenery)))
-  (define (place x y z) (camera (+ (tile-x t) x) (+ (tile-y t) y) z))
-  (define heights (scenery-ref 'elevation t))
-  (define zs (build-grid (lambda (i j)
-                           (if (and (< 0 i steps) (< 0 j steps))
-                               (grid-ref heights i j) (corner-height t i j)))))
-  (define grid (build-grid (lambda (i j)
-                             (place (/ i steps 1.0) (/ j steps 1.0) (grid-ref zs i j)))))
-  (define (cell i j)
-    (define a (grid-ref grid i j))
-    (define b (grid-ref grid (add1 i) j))
-    (define c (grid-ref grid i (add1 j)))
-    (define d (grid-ref grid (add1 i) (add1 j)))
-    (define wet? (and water (vector-ref water (+ i (* j steps)))))
-    (define slope (- (grid-ref zs (add1 i) j) (grid-ref zs i (add1 j))))
-    (define (color depth) (terrain-color wet? slope depth))
-    (filter-map (lambda (triangle) (visible-piece triangle color))
-                (list (list a b d) (list a d c))))
-  (append* (for*/list ([j (in-range steps)] [i (in-range steps)]) (cell i j))))
+;; A signed height difference across a cell approximates directional hill
+;; shading. Clamp the result to valid RGB channels. The engine adds haze.
+(define (terrain-color elevation slope)
+  (local [(define shade (max -30 (min 30 (exact-round (/ slope 15)))))]
+    (map (lambda (channel) (max 0 (min 255 (+ channel shade))))
+         (elevation-color elevation))))
 
-;; render-terrain : Aircraft DegreeCoordinate Image -> Image
-;; Painter's algorithm: far polygons first, near polygons last.
+;; One vertex vector per tile, with two indexed triangular faces per cell.
+(define (tile-mesh t world-position)
+  (local [(define heights (scenery-ref t))
+          (define zs (build-grid (lambda (i j)
+                                   (if (and (< 0 i steps) (< 0 j steps))
+                                       (grid-ref heights i j) (corner-height t i j)))))
+          (define vertices
+            (build-grid (lambda (i j)
+                          (world-position (+ (tile-x t) (/ i steps #i1.0))
+                                          (+ (tile-y t) (/ j steps #i1.0))
+                                          (grid-ref zs i j)))))
+          (define (index i j) (+ i (* j (add1 steps))))
+          (define (cell k)
+            (local [(define i (remainder k steps))
+                    (define j (quotient k steps))
+                    (define a (index i j))
+                    (define b (index (add1 i) j))
+                    (define c (index i (add1 j)))
+                    (define d (index (add1 i) (add1 j)))
+                    ;; Average the four corners to colour the entire cell.
+                    (define elevation (/ (+ (vector-ref zs a) (vector-ref zs b)
+                                            (vector-ref zs c) (vector-ref zs d)) 4))
+                    (define slope (- (vector-ref zs b) (vector-ref zs c)))
+                    (define color (terrain-color elevation slope))]
+              (list (make-face a b d color) (make-face a d c color))))]
+    (make-mesh vertices (foldr append empty (build-list (sqr steps) cell)))))
+
+;; If there is no elevation datum, leave the original sky unchanged.
+(: render-terrain (Aircraft DegreeCoordinate Image -> Image))
 (define (render-terrain plane departure sky)
-  (define ground (departure-height departure))
-  (if (not ground) sky
-      (let* ([camera (make-camera plane departure ground)]
-             [nearby (tiles-around (map-location (plane-coordinates plane departure)))]
-             [loaded (filter (lambda (t) (scenery-ref 'elevation t)) nearby)]
-             [pieces (append-map (lambda (t) (tile-pieces t camera)) loaded)]
-             [bitmap (make-bitmap width height)]
-             [dc (new bitmap-dc% [bitmap bitmap])])
-        (for ([p (sort pieces > #:key piece-depth)])
-          (send dc set-pen (piece-color p) 1 'solid)
-          (send dc set-brush (piece-color p) 'solid)
-          (send dc draw-polygon (piece-points p)))
-        (send dc set-bitmap #f)
-        (overlay bitmap sky))))
+  (local [(define ground (departure-height departure))]
+    (if (false? ground) sky
+        (local [(define world-position (make-world-position plane departure))
+                (define nearby (tiles-around (map-location (plane-coordinates plane departure))))
+                (define loaded (filter (lambda (t) (not (false? (scenery-ref t)))) nearby))
+                (define objects (map (lambda (t) (tile-mesh t world-position)) loaded))]
+          (render-scene objects (aircraft-camera plane ground) sky)))))
+
+(provide update-terrain! render-terrain terrain-ready?)

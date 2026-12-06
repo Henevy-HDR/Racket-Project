@@ -1,173 +1,88 @@
-#lang racket/base
+#lang htdp/asl
 
-;; Real Terrarium elevation PNGs and Shortbread vector tiles.
+;; Real geographic elevations, downloaded as Terrarium PNG images.
 ;; Original project: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix.
-;; A single background worker downloads one tile at a time.
+(require sludges)
+(require racket/private/reqprov)
+(require (only-in 2htdp/image bitmap/url image->color-list image-width image-height
+                  color-red color-green color-blue color-alpha))
+(require (only-in racket/base thread with-handlers exn:fail? hash-keys))
+(require (only-in racket/base findf))
+(require (only-in net/url-connect current-https-protocol))
+(require (only-in racket/sandbox with-limits))
 
-(require net/http-client openssl racket/class racket/draw racket/list
-         racket/match racket/port racket/sequence
-         (only-in racket/sandbox with-limits))
+(define-struct tile ([zoom Integer] [x Integer] [y Integer]))
 
-(provide (struct-out tile) (struct-out features) terrain-steps
-         read-elevation read-features request-scenery! scenery-ref)
+;; Each tile has (terrain-steps + 1)^2 elevation samples in row-major order.
+(define-type TerrainMeshSteps (enum 1 2 4 8 16 32 64 128 256))
+(: terrain-steps TerrainMeshSteps)
+(define terrain-steps 16)
 
-(struct tile (zoom x y) #:transparent)
+;; Terrarium stores elevation in metres in the RGB channels of an opaque PNG.
+(define (color->elevation pixel)
+  (if (= (color-alpha pixel) 255)
+      (+ (* 256 (color-red pixel)) (color-green pixel)
+         (/ (color-blue pixel) #i256.0) -32768)
+      (error 'color->elevation "expected an opaque elevation pixel")))
 
-(struct features (water) #:transparent)
+;; Sample the image at regularly spaced pixels. The last sample is pixel 255;
+;; terrain.rkt uses the adjoining tile's first sample on shared boundaries.
+(: read-elevation (Image -> Vector))
+(define (read-elevation image)
+  (if (and (= (image-width image) 256) (= (image-height image) 256))
+      (local [(define pixels (list->vector (image->color-list image)))
+              (define side (add1 terrain-steps))
+              (define (pixel-index i) (min 255 (* i (/ 256 terrain-steps))))]
+        (build-vector (sqr side)
+          (lambda (k)
+            (color->elevation
+             (vector-ref pixels (+ (pixel-index (remainder k side))
+                                   (* 256 (pixel-index (quotient k side)))))))))
+      (error 'read-elevation "expected a 256 x 256 elevation image")))
 
-(define terrain-steps 32)
+;; Like mapping.rkt, construct the URL and let bitmap/url load the image.
+(define (elevation-url t)
+  (string-append "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/"
+                 (number->string (tile-zoom t)) "/"
+                 (number->string (tile-x t)) "/"
+                 (number->string (tile-y t)) ".png"))
 
-;; Sample ARGB bitmap pixels in row-major order.
-(define (bitmap-samples bitmap positions convert)
-  (define side (send bitmap get-width))
-  (define pixels (make-bytes (* 4 side side)))     ; 4 bytes per pixel: alpha, red, green, blue
-  (send bitmap get-argb-pixels 0 0 side side pixels)
-  (for*/vector ([y positions] [x positions])
-    (define i (* 4 (+ x (* y side))))              ; where pixel (x, y) starts
-    (convert (bytes-ref pixels i) (bytes-ref pixels (+ i 1))
-             (bytes-ref pixels (+ i 2)) (bytes-ref pixels (+ i 3)))))
-
-;; Terrarium: red * 256 + green + blue / 256 - 32768 metres.
-(define (read-elevation payload)
-  (define bitmap (read-bitmap (open-input-bytes payload) 'png))
-  (unless (and (send bitmap ok?) (= (send bitmap get-width) 256) (= (send bitmap get-height) 256))
-    (error 'read-elevation "expected a 256 x 256 PNG"))
-  (bitmap-samples bitmap
-                  (append (range 0 256 (/ 256 terrain-steps)) '(255))
-                  (lambda (alpha red green blue)
-                    (+ (* 256 red) green (/ blue 256.0) -32768))))
-
-;; Rasterize real water polygons with odd-even fill (islands remain land).
-(define (water-cells polygons)
-  (define size (* 8 terrain-steps))
-  (define dc (new bitmap-dc% [bitmap (make-bitmap size size)]))
-  (send dc set-scale size size)                    ; tile points (0..1) to pixels
-  (send dc set-pen "black" 0 'transparent)         ; fill only, no outline
-  (send dc set-brush "blue" 'solid)
-  (for ([polygon polygons])
-    (define area (new dc-path%))
-    (for ([outline polygon])
-      (send area move-to (car (first outline)) (cdr (first outline)))
-      (send area lines (rest outline))
-      (send area close))
-    (send dc draw-path area 0 0 'odd-even))
-  (bitmap-samples (send dc get-bitmap) (range 4 size 8)   ; the centre of each cell
-                  (lambda (alpha red green blue) (> alpha 127))))
-
-;; Minimal protobuf / Mapbox vector-tile decoder retained from the original.
-(define (varint input)
-  (let loop ([shift 0] [total 0])
-    (define byte (read-byte input))
-    (unless (and (byte? byte) (< shift 70)) (error 'varint "invalid integer"))
-    (define value (+ total (arithmetic-shift (bitwise-and byte 127) shift)))
-    (if (< byte 128) value (loop (+ shift 7) value))))
-
-(define (read-all payload read-value)
-  (define input (open-input-bytes payload))
-  (let loop ([values '()])
-    (if (eof-object? (peek-byte input)) (reverse values)
-        (loop (cons (read-value input) values)))))
-
-(define (fields payload)
-  (read-all payload
-            (lambda (input)
-              (define key (varint input))
-              (cons (arithmetic-shift key -3)                  ; field number
-                    (case (bitwise-and key 7)                  ; wire type
-                      [(0) (varint input)]                     ; an integer
-                      [(1) (read-bytes 8 input)]               ; an 8-byte number
-                      [(2) (read-bytes (varint input) input)]  ; a length, then bytes
-                      [(5) (read-bytes 4 input)]
-                      [else (error 'fields "unsupported wire type")])))))
-
-(define (field message number [default #f])
-  (cond [(assv number message) => cdr] [else default]))
-
-(define (repeated message number)
-  (for/list ([entry message] #:when (= (car entry) number)) (cdr entry)))
-
-(define (geometry payload extent)
-  (define (zigzag n) (if (odd? n) (- (quotient (add1 n) 2)) (quotient n 2)))
-  (let loop ([numbers (read-all payload varint)] [x 0] [y 0] [paths '()])
-    (match numbers
-      ['() (reverse (map reverse paths))]          ; the paths were built backwards
-      [(cons 15 more) (loop more x y paths)]        ; ClosePath: 7 + 8 × 1
-      [(list* command dx dy more)
-       (define new-x (+ x (zigzag dx)))
-       (define new-y (+ y (zigzag dy)))
-       (define point (cons (/ new-x extent 1.0) (/ new-y extent 1.0)))   ; as decimals 0..1
-       (loop (if (>= command 16) (cons (- command 8) more) more)       ; points left: count - 1
-             new-x new-y
-             (if (= (bitwise-and command 7) 1)
-                 (cons (list point) paths)                             ; MoveTo
-                 (cons (cons point (first paths)) (rest paths))))]))) ; LineTo
-
-;; Decode only water polygons. Exclude glaciers, which are not liquid water.
-(define (read-features payload)
-  (features (water-cells (append-map layer-polygons (repeated (fields payload) 3)))))
-
-(define (layer-polygons raw-layer)
-  (define layer (fields raw-layer))
-  (cond
-    [(member (field layer 1) '(#"ocean" #"water_polygons"))
-     (define keys (list->vector (repeated layer 3)))
-     (define tag-values (list->vector (map fields (repeated layer 4))))
-     (define extent (field layer 5 4096))
-     (define (water-polygon raw-feature)
-       (define feature (fields raw-feature))
-       (define tags
-         (for/hash ([pair (in-slice 2 (read-all (field feature 2 #"") varint))])
-           (values (vector-ref keys (first pair)) (vector-ref tag-values (second pair)))))
-       (and (eqv? (field feature 3) 3)
-            (not (equal? (field (hash-ref tags #"kind" '()) 1) #"glacier"))
-            (geometry (field feature 4) extent)))
-     (filter-map water-polygon (repeated layer 2))]
-    [else '()]))
-
-(define vector-host (or (getenv "RACKET_FLIGHT_VECTOR_HOST") "vector.openstreetmap.org"))
-(define vector-path (or (getenv "RACKET_FLIGHT_VECTOR_PATH") "/shortbread_v1/"))
-
-(define (download host path)
-  (define-values (status headers body)
-    (http-sendrecv host path #:ssl? (ssl-secure-client-context)   ; checks the certificate
-                   #:headers '("User-Agent: Racket-Fly-Simulator-Terrain/0.1")))
-  (define answer (port->bytes body #:close? #t))
-  (unless (regexp-match? #rx#" 200 " status) (error 'download "~a" status))
-  answer)
-
-(define (load-tile key)
-  (match-define (cons layer (tile zoom x y)) key)
-  (define name (format "~a/~a/~a" zoom x y))
-  (if (eq? layer 'elevation)
-      (read-elevation (download "s3.amazonaws.com"
-                                (string-append "/elevation-tiles-prod/terrarium/" name ".png")))
-      (read-features (download vector-host (string-append vector-path name ".mvt")))))
-
-;; Failed requests are retried after 30 seconds; timeout after 8 seconds.
-(define (fetch-tile key)
+;; Only the download worker changes its HTTPS parameter. Verify the server's
+;; certificate; stop a slow request after eight seconds and retry later.
+(define (fetch-tile t)
   (with-handlers ([exn:fail? (lambda (failure) (+ (current-seconds) 30))])
-    (with-limits 8 #f (load-tile key))))
+    (begin
+      (current-https-protocol 'secure)
+      (with-limits 8 #false (read-elevation (bitmap/url (elevation-url t)))))))
 
-;; A number in the cache is a retry timestamp; other values are decoded tiles.
+;; Cache entries are elevation vectors, or a retry time after a failed request.
 (define tiles (make-hash))
+(define loading #false)
 
-(define loading #f)
+(define (scenery-ref t)
+  (local [(define data (hash-ref tiles t #false))]
+    (if (number? data) #false data)))
 
-(define (scenery-ref layer tile)
-  (define data (hash-ref tiles (cons layer tile) #f))
-  (and (not (number? data)) data))
+;; Keep the departure tile and nearby tiles only. One background download at
+;; a time avoids blocking the cockpit or flooding the elevation server.
+(define (request-scenery! nearby)
+  (local [(define (missing? t)
+            (local [(define data (hash-ref tiles t #false))]
+              (or (false? data) (and (number? data) (>= (current-seconds) data)))))
+          (define (start-download t)
+            (begin
+              (set! loading t)
+              (thread (lambda ()
+                        (begin (hash-set! tiles t (fetch-tile t))
+                               (set! loading #false))))
+              (void)))]
+    (begin
+      (for-each (lambda (t) (hash-remove! tiles t))
+                (filter (lambda (t) (not (member? t nearby))) (hash-keys tiles)))
+      (when (false? loading)
+        (local [(define next (findf missing? nearby))]
+          (unless (false? next) (start-download next))))
+      (void))))
 
-;; Retain only the current neighbourhood and the departure datum.
-(define (request-scenery! keys)
-  (for ([key (hash-keys tiles)] #:unless (member key keys))
-    (hash-remove! tiles key))
-  (define (missing? key)
-    (define data (hash-ref tiles key #f))
-    (or (not data) (and (number? data) (>= (current-seconds) data))))
-  (define next (and (not loading) (findf missing? keys)))
-  (when next
-    (set! loading next)
-    (thread (lambda ()
-              (hash-set! tiles next (fetch-tile next))
-              (set! loading #f))))
-  (void))
+(provide make-tile tile? tile-zoom tile-x tile-y
+         terrain-steps read-elevation request-scenery! scenery-ref)

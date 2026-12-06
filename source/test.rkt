@@ -61,15 +61,20 @@
 
 
 ;; Terrain test helpers: only private definitions needed by the checks.
-(require (only-in racket/base [cons terrain-pair] [car terrain-first]
-                  [cdr terrain-rest] bytes string->bytes/utf-8))
+(require (only-in racket/base [car terrain-first] [cdr terrain-rest]
+                  string->bytes/utf-8 open-input-bytes))
+(require (only-in racket/draw read-bitmap))
 (require (only-in net/base64 base64-decode))
-(require (only-in "terrain-data.rkt" tile terrain-steps read-elevation
-                  read-features features-water))
-(require/expose "terrain-data.rkt" (read-all varint geometry water-cells))
+(require (only-in "terrain-data.rkt" make-tile terrain-steps read-elevation))
+(require/expose "terrain-data.rkt" (color->elevation elevation-url))
 (require/expose "terrain.rkt"
-  (location vertex vertex-depth vertex-x map-location tile-at tiles-around
-   wrapped-difference project clip in-front? make-camera zoom render-radius tile-count))
+  (make-location map-location tile-at tiles-around wrapped-difference
+   make-world-position aircraft-camera zoom render-radius tile-count terrain-color))
+(require (only-in "render-engine.rkt" make-vec3 make-camera make-face make-mesh render-scene))
+(require/expose "render-engine.rkt"
+  (make-vertex vertex-depth vertex-x vertex-y project clip in-front? camera-transform
+   width height horizon-y focal-length collect-pieces piece-color))
+(require (only-in racket/base make-parallel-thread-pool parallel-thread-pool-close))
 
 ;; Private weather helpers, exposed only in this test module.
 (require/expose "cloud_animations.rkt"
@@ -1021,35 +1026,10 @@
 
 ;; GEOGRAPHIC TERRAIN (terrain-data.rkt)
 
-(check-expect (read-all (bytes 172 2) varint) (list 300))
-(define TERRAIN-PATH (first (geometry (bytes 9 0 0 10 20 0) 10)))
-(check-expect (length TERRAIN-PATH) 2)
-(check-within (terrain-first (first TERRAIN-PATH)) 0 0.00001)
-(check-within (terrain-first (second TERRAIN-PATH)) 1 0.00001)
-
-
-;; A minimal vector tile with a water polygon, and a separate streets tile.
-(define TERRAIN-VECTOR-WATER
-  (features-water (read-features
-   (bytes
-    26 37 10 14 119 97 116 101 114 95 112 111 108 121 103 111 110 115 18 15 24 3
-    34 11 9 0 0 26 20 0 0 20 19 0 15 40 10 120 2))))
-(check-expect (vector-ref TERRAIN-VECTOR-WATER 0) #true)
-(define TERRAIN-VECTOR-STREETS
-  (features-water (read-features
-   (bytes
-    26 72 10 7 115 116 114 101 101 116 115 18 14 18 2 0 0 24 2 34 6 9
-    0 0 10 20 0 18 14 18 2 0 1 24 2 34 6 9 0 0 10 20 0 26
-    4 107 105 110 100 34 8 10 6 114 117 110 119 97 121 34 9 10 7 112 114 105
-    109 97 114 121 40 10 120 2))))
-(check-expect (vector-ref TERRAIN-VECTOR-STREETS 0) #false)
-
-;; A polygon covering the entire tile and an empty water layer.
-(define TERRAIN-WATER-MASK
-  (water-cells (list (list (list (terrain-pair 0 0) (terrain-pair 1 0)
-                                (terrain-pair 1 1) (terrain-pair 0 1))))))
-(check-expect (vector-ref TERRAIN-WATER-MASK 0) #true)
-(check-expect (vector-ref (water-cells empty) 0) #false)
+(check-within (color->elevation (make-color 128 100 128)) 100.5 0.00001)
+(check-within (color->elevation (make-color 127 255 0)) -1 0.00001)
+(check-expect (elevation-url (make-tile 11 100 200))
+              "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/11/100/200.png")
 
 ;; Embedded 256 x 256 PNG fixture; every pixel encodes 100.5 m.
 ;; No disk access, network request, or additional fixture file is needed.
@@ -1068,30 +1048,90 @@
     "AQAGABgAYACAAQAGABgAYACAAQAGABgAYACAAQAGABgAYACAAQAGABgAYACAAQAGABgAYACAAYAB"
     "AAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYAGABgAIABAAYA"
     "GABgAIABAAYAGABgAIABAJcFjwkjzgy2EiwAAAAASUVORK5CYII="))))
-(define TERRAIN-HEIGHTS (read-elevation TERRAIN-PNG))
+;; Use the same image conversion as bitmap/url, but from an offline PNG.
+(define TERRAIN-HEIGHTS
+  (read-elevation (rotate 0 (read-bitmap (open-input-bytes TERRAIN-PNG) 'png))))
 (check-expect (vector-length TERRAIN-HEIGHTS) (* (add1 terrain-steps) (add1 terrain-steps)))
 (check-within (vector-ref TERRAIN-HEIGHTS 0) 100.5 0.00001)
+(check-expect (andmap (lambda (h) (< (abs (- h 100.5)) 0.00001))
+                      (vector->list TERRAIN-HEIGHTS)) #true)
+(check-error (read-elevation (rectangle 1 1 "solid" "red")))
+(check-error (color->elevation (make-color 128 100 128 0)))
 
 ;; GEOGRAPHIC TERRAIN (terrain.rkt)
 
 ;; These expectations follow the configured zoom and radius.
 (define TERRAIN-HALF (/ tile-count 2))
-(define TERRAIN-CENTRE (location (+ TERRAIN-HALF 0.5) (+ TERRAIN-HALF 0.5)))
+(define TERRAIN-CENTRE (make-location (+ TERRAIN-HALF 0.5) (+ TERRAIN-HALF 0.5)))
 (check-expect (tile-at (map-location (make-degree-coordinate 0 0)))
-              (tile zoom TERRAIN-HALF TERRAIN-HALF))
+              (make-tile zoom TERRAIN-HALF TERRAIN-HALF))
 (check-expect (length (tiles-around TERRAIN-CENTRE)) (sqr (+ (* 2 render-radius) 1)))
 (check-expect (first (tiles-around TERRAIN-CENTRE)) (tile-at TERRAIN-CENTRE))
 (check-within (wrapped-difference 0.25 (- tile-count 0.25)) 0.5 0.00001)
-(define TERRAIN-PROJECTED (project (vertex 0 0 100)))
+(define TERRAIN-PROJECTED (project (make-vertex 0 0 100)))
 (check-expect (list (terrain-first TERRAIN-PROJECTED) (terrain-rest TERRAIN-PROJECTED))
-              (list 480 148))
-(check-expect (clip (list (vertex 0 0 -10) (vertex 1 0 -10) (vertex 0 1 -10))) empty)
+              (list (/ width 2) horizon-y))
+(check-expect (clip (list (make-vertex 0 0 -10) (make-vertex 1 0 -10) (make-vertex 0 1 -10))) empty)
 (check-expect (andmap in-front?
-                     (clip (list (vertex 0 0 -10) (vertex 1 0 10) (vertex 0 1 10))))
+                     (clip (list (make-vertex 0 0 -10) (make-vertex 1 0 10) (make-vertex 0 1 10))))
               #true)
-(define TERRAIN-CAMERA (make-camera AIRCRAFT-LEVEL (make-degree-coordinate 0 0) 0))
-(check-expect (> (vertex-depth (TERRAIN-CAMERA TERRAIN-HALF (- TERRAIN-HALF 0.1) 0)) 0) #true)
-(check-within (vertex-x (TERRAIN-CAMERA TERRAIN-HALF (- TERRAIN-HALF 0.1) 0)) 0 0.00001)
+(define TERRAIN-CAMERA (camera-transform (aircraft-camera AIRCRAFT-LEVEL 0)))
+(define TERRAIN-WORLD (make-world-position AIRCRAFT-LEVEL (make-degree-coordinate 0 0)))
+(define TERRAIN-NORTH (TERRAIN-CAMERA (TERRAIN-WORLD TERRAIN-HALF (- TERRAIN-HALF 0.1) 0)))
+(check-expect (> (vertex-depth TERRAIN-NORTH) 0) #true)
+(check-within (vertex-x TERRAIN-NORTH) 0 0.00001)
+
+;; GENERIC RENDER ENGINE (render-engine.rkt)
+;; No geographic data or aircraft state is needed for these checks.
+(define ENGINE-STRAIGHT (camera-transform (make-camera (make-vec3 0 0 0) 0 0 0)))
+(define ENGINE-EAST (camera-transform (make-camera (make-vec3 0 0 0) 90 0 0)))
+(define ENGINE-PITCH (camera-transform (make-camera (make-vec3 0 0 0) 0 90 0)))
+(define ENGINE-ROLL (camera-transform (make-camera (make-vec3 0 0 0) 0 0 90)))
+(check-within (vertex-depth (ENGINE-STRAIGHT (make-vec3 0 100 0))) 100 0.00001)
+(check-within (vertex-depth (ENGINE-EAST (make-vec3 100 0 0))) 100 0.00001)
+(check-within (vertex-depth (ENGINE-PITCH (make-vec3 0 0 100))) 100 0.00001)
+(check-within (vertex-y (ENGINE-ROLL (make-vec3 100 100 0))) 100 0.00001)
+(check-within (terrain-first (project (make-vertex 10 0 100)))
+              (+ (/ width 2) (/ focal-length 10)) 0.00001)
+;; Palette anchors, interpolation and shading limits.
+(check-expect (terrain-color 0 0) (list 91 129 74))
+(check-expect (terrain-color 1800 0) (list 144 157 106))
+(check-expect (terrain-color 2800 0) (list 151 145 132))
+(check-expect (terrain-color 3600 0) (list 239 242 244))
+(check-expect (terrain-color 1150 0) (list 118 143 90))
+(check-expect (terrain-color 0 -150) (list 81 119 64))
+(check-expect (terrain-color 4000 900) (list 255 255 255))
+;; An isolated mesh should render into an image of the configured dimensions.
+(define ENGINE-TRIANGLE
+  (make-mesh (vector (make-vec3 -10 100 -10) (make-vec3 10 100 -10) (make-vec3 0 100 10))
+        (list (make-face 0 1 2 (list 255 0 0)))))
+(define ENGINE-BACKGROUND (rectangle width height "solid" "white"))
+(define ENGINE-IMAGE
+  (render-scene (list ENGINE-TRIANGLE) (make-camera (make-vec3 0 0 0) 0 0 0) ENGINE-BACKGROUND))
+(check-expect (image-width ENGINE-IMAGE) width)
+(check-expect (image-height ENGINE-IMAGE) height)
+(check-expect (equal? ENGINE-IMAGE ENGINE-BACKGROUND) #false)
+
+;; MULTICORE RENDERING: explicitly use two workers even if the configured
+;; renderer is sequential. Overlapping triangles test equal-depth ordering.
+(define ENGINE-BLUE-TRIANGLE
+  (make-mesh (vector (make-vec3 -10 100 -10) (make-vec3 10 100 -10) (make-vec3 0 100 10))
+        (list (make-face 0 1 2 (list 0 0 255)))))
+(define ENGINE-OBJECTS (list ENGINE-TRIANGLE ENGINE-BLUE-TRIANGLE))
+(define ENGINE-TEST-POOL (make-parallel-thread-pool 2))
+(define ENGINE-SERIAL (collect-pieces ENGINE-OBJECTS ENGINE-STRAIGHT #false))
+(define ENGINE-PARALLEL (collect-pieces ENGINE-OBJECTS ENGINE-STRAIGHT ENGINE-TEST-POOL))
+(define ENGINE-PARALLEL-REPEAT (collect-pieces ENGINE-OBJECTS ENGINE-STRAIGHT ENGINE-TEST-POOL))
+(define ENGINE-EMPTY (collect-pieces empty ENGINE-STRAIGHT ENGINE-TEST-POOL))
+(define ENGINE-SINGLE (collect-pieces (list ENGINE-TRIANGLE) ENGINE-STRAIGHT ENGINE-TEST-POOL))
+(parallel-thread-pool-close ENGINE-TEST-POOL)
+(check-expect (length ENGINE-PARALLEL) 2)
+(check-expect (equal? ENGINE-SERIAL ENGINE-PARALLEL) #true)
+(check-expect (equal? ENGINE-PARALLEL ENGINE-PARALLEL-REPEAT) #true)
+(check-expect ENGINE-EMPTY empty)
+(check-expect (equal? ENGINE-SINGLE (list (first ENGINE-SERIAL))) #true)
+(check-expect (> (first (piece-color (first ENGINE-PARALLEL)))
+                 (first (piece-color (second ENGINE-PARALLEL)))) #true)
 
 ;; cloud_animations.rkt — original module checks
 (define example-left-cloud (make-moving-cloud "cloud" -1 0))
