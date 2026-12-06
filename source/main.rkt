@@ -7,10 +7,6 @@
 ; Purpose: Coordinates flight physics, cockpit controls, and the crash transition.
 
 (require sludges)
-(require racket/private/reqprov)
-(require (only-in racket/base [define define-method]))
-(require racket/class)
-(require racket/gui/base)
 (require racket/promise)
 
 (require "model.rkt")
@@ -218,31 +214,6 @@
 (define (flight-scene-aircraft scene)
   (if (crash? scene) (crash-aircraft scene) (flight-view-aircraft scene)))
 
-(: configure-fullscreen-canvas (-> Void))
-;; big-bang's fullscreen callback runs in its own eventspace with one
-;; frame and one canvas. Keep its editor and input handlers in a borderless canvas.
-(define (configure-fullscreen-canvas)
-  (local [(define frame (first (get-top-level-windows)))
-          (define original (first (send frame get-children)))
-          (define editor (send original get-editor))
-          (define borderless
-            (new (class editor-canvas%
-                   (super-new)
-                   ;; The GUI calls these overrides through their external names.
-                   (override [_forward-char on-char] [_forward-event on-event])
-                   (define-method (_forward-char event) (send original on-char event))
-                   (define-method (_forward-event event) (send original on-event event)))
-                 [parent frame]
-                 [style '(no-border no-hscroll no-vscroll deleted)]
-                 [horizontal-inset 0]
-                 [vertical-inset 0]))]
-    (begin
-      (send borderless set-canvas-background (make-object color% 0 0 0))
-      (send original set-editor #false)
-      (send borderless set-editor editor)
-      (send frame change-children (lambda (_) (list borderless)))
-      (send borderless focus))))
-
 (provide INITIAL-CONDITION DT)
 (provide update-world ground-reached?)
 (provide FlightView flight-view? flight-view-aircraft
@@ -250,4 +221,3 @@
          draw-flight flight-ended?)
 (provide FlightScene advance-flight-scene control-flight-scene
          draw-flight-scene flight-scene-aircraft)
-(provide configure-fullscreen-canvas)
