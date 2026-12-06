@@ -4,15 +4,7 @@
 ; Filename: main.rkt
 ; Date: 23.11.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-; Purpose: contains the main program logic, manages the world state,
-;          and coordinates the physics engine with the simulation.
-; Purpose: launches the cockpit, advances physics and handles keyboard controls.
-
-#|
-===============================================================================================
-;; BIG RED WARNING THIS PROGRAM REQUIRES ADVANCED STUDENT AS IT MAKES USE OF LAMBDA FUNCTIONS.
-===============================================================================================
-|#
+; Purpose: Coordinates flight physics, cockpit controls, and the crash transition.
 
 (require sludges)
 (require racket/private/reqprov)
@@ -31,18 +23,12 @@
 (require "cloud_animations.rkt")
 (require "windshield_rain.rkt")
 
-;; DATA DEFINITIONS
-;; Aircraft and its Position structure are declared in model.rkt.
-;; An Aircraft is
-;; (make-aircraft Position Number Number Degree Number Number Number Throttle).
-;; A Position is (make-Position Number Number Degree), with X east and Y north
-;; in metres. Degree is a Number in [0, 360); Throttle is an Integer in [0, 100].
-;; Altitude is metres, speeds are metres/second, and pitch and roll are degrees.
-;; An Airframe (the type of plane) is declared in model.rkt.
-;; The worker puts the tile in the image box after a successful download.
+;; A TileRequest stores the tile URL, the download promise, and a result box.
+;; The box starts at #false and receives the tile image from the worker.
 (define-struct tile-request ([key String] [download (predicate promise?)] [image (predicate box?)]))
 
-;; A FlightView stores the aircraft, airframe, viewport, route, map and windshield view.
+;; A FlightView stores the aircraft, airframe, viewport, route, map and windshield.
+;; grounded? is #true until takeoff. map-request is #false until the first request.
 (define-struct flight-view ([aircraft Aircraft] [airframe Airframe]
                            [width Integer] [height Integer] [grounded? Boolean]
                            [map-request (mixed Boolean TileRequest)]
@@ -50,7 +36,10 @@
                            [departure DegreeCoordinate] [arrival DegreeCoordinate]
                            [clouds CloudWorld] [glass Windshield]))
 
-;; A FlightScene is a takeoff roll, airborne flight, or crash sequence.
+;; A FlightScene is one of:
+;; - FlightView, during takeoff or airborne flight
+;; - Crash, after ground contact
+;; Scene handlers use crash? to select the behavior for each case.
 (define-type FlightScene (mixed FlightView Crash))
 
 ;; INITIAL CONDITIONS
@@ -62,10 +51,6 @@
 ;; DT : Number
 ;; Advances 1/30 second of simulated flight per tick, requesting 30 ticks/second.
 (define DT (/ 1 30))
-
-;; Modified state variables: none. Handlers return updated values and big-bang
-;; replaces the current world with each handler's result.
-;; These functions are non-recursive, so no termination arguments are needed.
 
 (: update-world (Airframe Aircraft -> Aircraft))
 ;; Advances an aircraft of the given plane type by one fixed physics
@@ -105,7 +90,7 @@
                     clouds glass))
 
 (: advance-flight (FlightView -> FlightView))
-;; Applies the ground constraint until the physics produces positive altitude.
+;; Steps the aircraft, starts cloud movement at liftoff, and advances the glass.
 (define (advance-flight flight)
   (local [(define plane-type (flight-view-airframe flight))
           (define plane (flight-view-aircraft flight))
@@ -120,7 +105,7 @@
                        (windshield-tick (flight-view-glass flight)))))
 
 (: control-flight (FlightView KeyEvent -> FlightView))
-;; Applies flight controls. The wheels keep the wings level on the ground.
+;; Applies the aircraft and wiper controls. Bank stays at zero on the ground.
 (define (control-flight flight key)
   (local [(define grounded? (flight-view-grounded? flight))
           (define controlled (handle-key (flight-view-aircraft flight) key))]
@@ -129,7 +114,8 @@
                        (handle-windshield-key (flight-view-glass flight) key))))
 
 (: update-flight-map (FlightView -> FlightView))
-;; Request one tile at a time. A new tile or zoom replaces the previous image.
+;; Requests one tile at a time. The cockpit shows a placeholder while the
+;; current tile loads, then places the aircraft marker using its latest position.
 (define (update-flight-map flight)
   (local [(define plane (flight-view-aircraft flight))
           (define position (aircraft-position plane))
@@ -164,7 +150,7 @@
                       (flight-view-clouds flight) (flight-view-glass flight))))
 
 (: draw-flight (FlightView -> Image))
-;; Renders the current aircraft's instruments in the fullscreen viewport.
+;; Draws the windshield, map and aircraft instruments in the current viewport.
 (define (draw-flight flight)
   (render-cockpit-over-to-fit
    (flight-view-aircraft flight)

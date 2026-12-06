@@ -6,7 +6,6 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Opens the fullscreen menu and starts the selected flight.
 ; Homemade with passion by: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-;; TODO ADD MAP COORDINATES FOR EDO -- DONE
 
 (require sludges)
 (require 2htdp/universe)
@@ -15,11 +14,15 @@
 (require "launcher-menu.rkt")
 (require "map_point_picker.rkt")
 
-;; The menu, flight, and crash sequence share a single fullscreen window.
+;; A SimulatorWorld is one of:
+;; - Menu, while the player chooses a route and aircraft
+;; - FlightScene, once the flight or crash sequence is running
+;; The handlers use menu? to dispatch within one fullscreen window.
 (define-type SimulatorWorld (mixed Menu FlightScene))
 
 (: choose-flight (Menu KeyEvent -> SimulatorWorld))
 ;; Starts the chosen flight at the menu's viewport size when a listed key is pressed.
+;; Other keys go to the map browser, which handles panning and zooming.
 (define (choose-flight menu key)
   (local [(define chosen (airframe-for-key key))]
     (if (airframe? chosen)
@@ -52,10 +55,12 @@
     (name "Racket Fly Simulator")
     (display-mode 'fullscreen resize-simulator)
     (on-tick tick-simulator DT)
+    ;; Escape closes the window from either the menu or the flight scene.
     (on-key (lambda (world key)
               (cond [(key=? key "escape") (stop-with world)]
                     [(menu? world) (choose-flight world key)]
                     [else (control-flight-scene world key)])))
+    ;; Only button presses in the menu can select route points.
     (on-mouse (lambda (world x y event)
                 (if (and (menu? world) (mouse=? event "button-down"))
                     (select-menu-point world x y)

@@ -6,7 +6,6 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: contains the aircraft's physics calculations and updates
 ;          its state based on physical forces and elapsed time.
-; TODO: validate the physics model and test its integration.
 
 (require math)
 (require sludges)
@@ -37,7 +36,6 @@ Pitch, roll, and throttle remain as supplied by the caller. Distances are
 measured in metres, speeds in m/s, throttle ranges from 0 to 100, and aircraft
 angles are expressed in degrees (converted to radians for trigonometry).
 
-This module performs ONLY physics calculations -- it should stay this way btw.
 |#
 
 
@@ -70,18 +68,8 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 (define-type Airspeed (number-from 0))
 ;; An Airspeed is a non-negative Number in m/s.
 
-;; MEMO:
-;; An Aircraft is a
-;; (make-aircraft Position Number Airspeed Number Number Number Number Throttle).
-;; position: local X (east) and Y (north), measured in metres.
-;; altitude: height in metres.
-;; airspeed: total air-relative speed, measured in m/s.
-;; heading: clockwise from north, in degrees [0, 360).
-;; pitch: nose angle above the horizon, in degrees.
-;; roll: right-bank angle, in degrees.
-;; vspeed: vertical velocity in m/s; positive means climbing.
-;; throttle: engine setting from 0 to 100.
-;; Airspeed must be at least the absolute value of vspeed.
+;; Aircraft and its field units are defined in model.rkt. The velocity
+;; calculations assume that airspeed is at least the magnitude of vertical speed.
 
 (define INITIAL-AIRCRAFT
   (make-aircraft (make-Position 0 0 0) 1000 140 0 0 0 0 50))

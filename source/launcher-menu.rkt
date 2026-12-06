@@ -87,10 +87,12 @@
            (build-list (length MENU-OPTIONS) option-position))
    (rectangle DESIGN-WIDTH DESIGN-HEIGHT "solid" "transparent")))
 
+;; A RouteSquare stores the top-left corner and side length in viewport pixels.
 (define-struct route-square ([x Number] [y Number] [side Number]))
 
 (: menu-route-square (Menu Boolean -> RouteSquare))
-;; Drawing and clicks use these same fullscreen bounds.
+;; Places the departure or arrival panel beside the grid and returns its bounds.
+;; Drawing and mouse input use these same bounds.
 (define (menu-route-square menu departure?)
   (local [(define size (menu-size menu))
           (define extra-width (- (menu-width menu) (* size DESIGN-WIDTH)))
@@ -102,6 +104,8 @@
                        (round (* size ROUTE-SQUARE-SIZE)))))
 
 (: place-route-square (RouteSquare (mixed Boolean Image) DegreeCoordinate PickPoints String Image -> Image))
+;; Draws a labeled panel with a placeholder or the loaded tile. The red marker
+;; is visible when the selected coordinate lies on the displayed tile.
 (define (place-route-square bounds tile selected points label scene)
   (local [(define side (route-square-side bounds))
           (define panel
@@ -152,7 +156,8 @@
                 (make-posn (- 162 (* age 7.5))
                            (+ 35 (* 4 (sin (/ age 6))))))))
 
-;; Halves each color channel while preserving the silhouette's transparency.
+(: dim-color ((predicate color?) -> (predicate color?)))
+;; Halves the red, green and blue channels while preserving transparency.
 (define (dim-color color)
   (make-color (quotient (color-red color) 2)
               (quotient (color-green color) 2)
@@ -193,8 +198,9 @@
           (define y (* height (- (flyby-lane pass) (* (- progress 1/2) (flyby-climb pass)))))]
     (place-image sprite (if (flyby-reverse? pass) (- width x) x) y scene)))
 
-;; A Menu stores the animation tick, viewport dimensions in scene units, and
-;; the scale and cached foreground image for that viewport.
+;; A Menu stores the animation tick, viewport size and cached foreground,
+;; along with the route selections and the download shared by both map panels.
+;; tile-download is #false until advance-menu requests the tile.
 (define-struct menu ([tick Integer] [width Integer] [height Integer]
                     [size Number] [foreground Image] [points PickPoints]
                     [tile-download (mixed Boolean (predicate promise?))]))
@@ -226,6 +232,8 @@
                  (menu-tile-download menu))))
 
 (: menu-map-tile (Menu -> (mixed Boolean Image)))
+;; Returns a usable tile once the download finishes, or #false while waiting
+;; or if the download failed. The draw handler never waits for a download.
 (define (menu-map-tile menu)
   (local [(define download (menu-tile-download menu))]
     (if (and (promise? download) (promise-forced? download))
@@ -234,6 +242,8 @@
         #false)))
 
 (: browse-menu-map (Menu String -> Menu))
+;; Pans or zooms via the picker when the previous download has finished.
+;; A view change clears the download so the next tick requests the new tile.
 (define (browse-menu-map menu key)
   (local [(define points (handle-key (menu-points menu) key))
           (define download (menu-tile-download menu))]
@@ -244,6 +254,7 @@
                    (menu-size menu) (menu-foreground menu) points #false))))
 
 (: route-square-contains? (RouteSquare Number Number -> Boolean))
+;; Tests a viewport point against the square, including its top and left edges.
 (define (route-square-contains? bounds x y)
   (local [(define left (route-square-x bounds))
           (define top (route-square-y bounds))
@@ -252,6 +263,8 @@
          (<= top y) (< y (+ top side)))))
 
 (: select-menu-point (Menu Number Number -> Menu))
+;; Converts a click on a loaded route panel to fractions across and down its tile.
+;; The left panel selects departure and the right panel selects arrival.
 (define (select-menu-point menu x y)
   (local [(define left (menu-route-square menu #true))
           (define right (menu-route-square menu #false))

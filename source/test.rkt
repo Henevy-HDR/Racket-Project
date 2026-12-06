@@ -47,6 +47,14 @@
    WHEEL THROTTLE COMPASS ALTIMETER AIRSPEED VERTICAL-SPEED HORIZON
    throttle compass altimeter airspeed vertical-speed horizon cockpit))
 
+(require/expose "cloud_animations.rkt"
+  (make-moving-cloud moving-cloud-age moving-cloud-x cloud-scale-at
+   make-cloud-group advance-cloud make-cloud-world cloud-world-clouds))
+
+(require/expose "windshield_rain.rkt"
+  (make-windshield windshield-beads on-glass? wiper-angle
+   make-glass-bead wipe-beads))
+
 (require/expose "crash.rkt"
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
 
@@ -791,6 +799,49 @@
 (check-expect (image-width (render-cockpit-to-fit AIRCRAFT-LEVEL 1920 1080 map-area)) 1920)
 (check-expect (image-height (render-cockpit-to-fit AIRCRAFT-LEVEL 1440 900 map-area)) 900)
 
+;; CLOUD ANIMATION (cloud_animations.rkt)
+
+(define example-left-cloud (make-moving-cloud "cloud" -1 0))
+(define example-right-cloud (make-moving-cloud "defined" 1 150))
+(check-expect (cloud-scale-at 0) 1/100)
+(check-expect (cloud-scale-at 150) 1)
+(check-expect (cloud-scale-at 200) 1)
+(check-expect (moving-cloud-x example-left-cloud) 480)
+(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 150)) 0)
+(check-expect (moving-cloud-x example-right-cloud) 960)
+(check-expect (make-cloud-group "defined" 2 1)
+              (list (make-moving-cloud "defined" -1 0)
+                    (make-moving-cloud "defined" 1 0)))
+(check-expect (make-cloud-group "cloud" 1 -1)
+              (list (make-moving-cloud "cloud" -1 0)))
+(check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
+(check-expect (cloud-animation-tick (make-cloud-world empty 10 #true #false))
+              (make-cloud-world empty 10 #true #false))
+(check-expect (cloud-animation-tick (make-cloud-world empty 10 #false #false))
+              (make-cloud-world empty 9 #false #false))
+(check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)
+(check-expect (cloud-world-stopped (cloud-animation-key start-cloud-world "escape")) #true)
+(check-expect (cloud-animation-key start-cloud-world "x") start-cloud-world)
+
+;; WINDSHIELD WATER AND WIPER DEMO (windshield_rain.rkt)
+
+(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false 0 #false))) 7)
+(check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
+(check-expect (windshield-strength (windshield-key start-windshield "3")) 3)
+(check-expect (windshield-beads (windshield-key start-windshield "r")) empty)
+(check-expect (windshield-stopped (windshield-key start-windshield "escape")) #true)
+(check-expect (windshield-key start-windshield "x") start-windshield)
+(check-expect (on-glass? 480 100) #false)
+(check-expect (on-glass? 300 100) #true)
+(check-expect (wiper-angle 0) 0)
+(check-expect (wiper-angle 45) 150)
+(check-expect (wiper-angle 90) 0)
+
+(define bead-in-sweep (make-glass-bead 250 120 1 0 100 30 empty 0))
+(define bead-outside-sweep (make-glass-bead 330 120 1 0 100 30 empty 0))
+(check-expect (wipe-beads (list bead-in-sweep bead-outside-sweep) 27)
+              (list bead-outside-sweep))
+
 ;; CRASH ANIMATION (crash.rkt)
 
 (define CRASH-EXAMPLE (make-crash AIRCRAFT-LEVEL (rectangle 320 180 "solid" "gray") 1000 0))
@@ -818,7 +869,8 @@
 
 (define ROUTE-TEST-TILE (square 256 "solid" "white"))
 
-;; Install an already loaded tile so the tests never download maps.
+(: with-route-test-tile (Menu -> Menu))
+;; Installs an already loaded tile so route selection can run offline.
 (define (with-route-test-tile menu)
   (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
              (menu-size menu) (menu-foreground menu) (menu-points menu)
