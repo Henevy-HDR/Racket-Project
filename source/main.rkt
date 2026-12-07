@@ -4,7 +4,7 @@
 ; Filename: main.rkt
 ; Date: 23.11.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-; Purpose: Coordinates flight physics, cockpit controls, and the crash transition.
+; Purpose: Coordinates flight physics, cockpit controls, and touchdown scenes.
 
 (require sludges)
 (require racket/promise)
@@ -15,6 +15,7 @@
 (require "controls.rkt")
 (require "crash.rkt")
 (require "crash-audio.rkt")
+(require "completion.rkt")
 (require "mapping.rkt")
 (require "cloud_animations.rkt")
 (require "windshield_rain.rkt")
@@ -36,8 +37,8 @@
 ;; A FlightScene is one of:
 ;; - FlightView, on the ground or in the air
 ;; - Crash, after an unsafe touchdown
-;; Scene handlers use crash? to select the behavior for each case.
-(define-type FlightScene (mixed FlightView Crash))
+;; - Completion, after a successful touchdown
+(define-type FlightScene (mixed FlightView Crash Completion))
 
 ;; INITIAL CONDITIONS
 ;; Position heading must agree with the aircraft heading.
@@ -191,34 +192,42 @@
        (ground-reached? (flight-view-aircraft flight))))
 
 (: advance-flight-scene (FlightScene -> FlightScene))
-;; Steps the flight or crash animation. A crash freezes the last
-;; airborne view and starts the sound once, on the transition.
+;; Advances flight or one of the touchdown animations. Sound starts only when
+;; an airborne flight first changes to a crash or completion scene.
 (define (advance-flight-scene scene)
-  (if (crash? scene)
-      (advance-crash scene (current-milliseconds))
-      (local [(define next (advance-flight scene))]
-        (if (flight-ended? next)
-            (local [(define impact (make-crash (flight-view-aircraft next) (draw-flight scene)
-                                             (current-milliseconds) 0))]
-              (begin (play-crash-sound) impact))
-            (begin
-              (update-terrain! (flight-view-aircraft next) (flight-view-departure next))
-              (update-flight-map next))))))
+  (cond
+    [(crash? scene) (advance-crash scene (current-milliseconds))]
+    [(completion? scene) (advance-completion scene (current-milliseconds))]
+    [else
+     (local [(define next (advance-flight scene))]
+       (cond [(flight-ended? next)
+              (local [(define impact (make-crash (flight-view-aircraft next) (draw-flight scene)
+                                                  (current-milliseconds) 0))]
+                (begin (play-crash-sound) impact))]
+             [(and (not (flight-view-grounded? scene)) (flight-view-grounded? next))
+              (start-completion (flight-view-aircraft next) (draw-flight next))]
+             [else (begin
+               (update-terrain! (flight-view-aircraft next) (flight-view-departure next))
+               (update-flight-map next))]))]))
 
 (: control-flight-scene (FlightScene KeyEvent -> FlightScene))
-;; Applies flight controls during the takeoff roll and in the air.
+;; Applies flight controls only to a live flight.
 (define (control-flight-scene scene key)
-  (if (crash? scene) scene (control-flight scene key)))
+  (if (flight-view? scene) (control-flight scene key) scene))
 
 (: draw-flight-scene (FlightScene -> Image))
-;; Draws the cockpit or the current frame of the crash sequence.
+;; Draws the live cockpit, crash, or landing celebration.
 (define (draw-flight-scene scene)
-  (if (crash? scene) (draw-crash scene) (draw-flight scene)))
+  (cond [(crash? scene) (draw-crash scene)]
+        [(completion? scene) (draw-completion scene)]
+        [else (draw-flight scene)]))
 
 (: flight-scene-aircraft (FlightScene -> Aircraft))
 ;; Returns the live aircraft or its final state at ground contact.
 (define (flight-scene-aircraft scene)
-  (if (crash? scene) (crash-aircraft scene) (flight-view-aircraft scene)))
+  (cond [(crash? scene) (crash-aircraft scene)]
+        [(completion? scene) (completion-aircraft scene)]
+        [else (flight-view-aircraft scene)]))
 
 (provide INITIAL-CONDITION DT)
 (provide update-world ground-reached?)
