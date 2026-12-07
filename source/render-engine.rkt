@@ -7,7 +7,7 @@
 (require (only-in racket/base [cons screen-pair] [car pair-x] [cdr pair-y]
                   keyword-apply string->keyword thread thread-wait
                   make-parallel-thread-pool))
-(require (only-in racket/list filter-map last drop-right))
+(require (only-in racket/list filter-map last drop-right take drop))
 (require (only-in racket/math degrees->radians exact-round))
 (require (only-in racket/vector vector-map))
 (require (only-in racket/class new send make-object))
@@ -29,10 +29,12 @@
 (define render-pool
   (if (> render-workers 1) (make-parallel-thread-pool render-workers) #false))
 
-;; World axes: x = east/right, y = north/forward, z = up, in metres.
-;; A Face stores three indices into a Mesh's shared vertex vector and an RGB list.
-;; Camera angles are degrees. Vertex is a point after camera transformation.
-;; Piece contains a projected polygon, its average depth and its RGB color.
+;; Coordinate systems (metres until projection):
+;; Vec3: world x = east, y = north, z = up.
+;; Vertex: camera x = right, y = up, depth = forward.
+;; Camera: world position and three angles in degrees.
+;; Face: three indices into a Mesh's vertex vector, plus an RGB list.
+;; Piece: screen polygon, average depth and fog-adjusted RGB color.
 (define-struct vec3 (x y z))
 (define-struct camera (position heading pitch roll))
 (define-struct face (a b c color))
@@ -40,29 +42,41 @@
 (define-struct vertex (x y depth))
 (define-struct piece (depth points color))
 
-;; rotation : Number -> (Number Number -> Posn)
-;; Precompute sin and cos once per angle, not once for every vertex.
-(define (rotation angle)
-  (local [(define c (cos (degrees->radians angle)))
-          (define s (sin (degrees->radians angle)))]
-    (lambda (x y)
-      (make-posn (- (* x c) (* y s)) (+ (* x s) (* y c))))))
-
 ;; camera-transform : Camera -> (Vec3 -> Vertex)
-;; Translate to the eye, rotate for heading, then pitch and bank.
+;; Translate to the eye, then rotate for heading, pitch and roll.
+;; The three ordinary rotations, for a point relative to the camera, are:
+;;   heading: right = ch*x - sh*y; forward = sh*x + ch*y
+;;   pitch:   up = cp*z - sp*forward; depth = sp*z + cp*forward
+;;   roll:    screen-right = cr*right - sr*up; screen-up = sr*right + cr*up
+;; Substitute the first two rotations into the third to obtain the matrix.
+;; Compute its coefficients once per frame, not once per vertex.
+;; c and s mean cosine and sine; h, p and r mean heading, pitch and roll.
 (define (camera-transform view)
   (local [(define origin (camera-position view))
-          (define turn (rotation (camera-heading view)))
-          (define tilt (rotation (camera-pitch view)))
-          (define bank (rotation (camera-roll view)))]
+          (define heading (degrees->radians (camera-heading view)))
+          (define pitch (degrees->radians (camera-pitch view)))
+          (define roll (degrees->radians (camera-roll view)))
+          (define ch (cos heading)) (define sh (sin heading))
+          (define cp (cos pitch)) (define sp (sin pitch))
+          (define cr (cos roll)) (define sr (sin roll))
+          ;; First row: screen-horizontal coordinate.
+          (define right-x (+ (* cr ch) (* sr sp sh)))
+          (define right-y (- (* sr sp ch) (* cr sh)))
+          (define right-z (- (* sr cp)))
+          ;; Second row: screen-vertical coordinate (up is positive).
+          (define up-x (- (* sr ch) (* cr sp sh)))
+          (define up-y (- (+ (* sr sh) (* cr sp ch))))
+          (define up-z (* cr cp))
+          ;; Third row: forward depth, unaffected by roll.
+          (define depth-x (* cp sh))
+          (define depth-y (* cp ch))]
     (lambda (p)
-      (local [(define horizontal
-                (turn (- (vec3-x p) (vec3-x origin))
-                      (- (vec3-y p) (vec3-y origin))))
-              (define vertical
-                (tilt (- (vec3-z p) (vec3-z origin)) (posn-y horizontal)))
-              (define screen (bank (posn-x horizontal) (posn-x vertical)))]
-        (make-vertex (posn-x screen) (posn-y screen) (posn-y vertical))))))
+      (local [(define x (- (vec3-x p) (vec3-x origin)))
+              (define y (- (vec3-y p) (vec3-y origin)))
+              (define z (- (vec3-z p) (vec3-z origin)))]
+        (make-vertex (+ (* right-x x) (* right-y y) (* right-z z))
+                     (+ (* up-x x) (* up-y y) (* up-z z))
+                     (+ (* depth-x x) (* depth-y y) (* sp z)))))))
 
 (define (in-front? v) (>= (vertex-depth v) near-distance))
 
@@ -75,16 +89,20 @@
                  (+ (vertex-y a) (* t (- (vertex-y b) (vertex-y a))))
                  near-distance)))
 
-;; Clip each polygon edge, including the edge from the last vertex to the first.
-;; Never project a point behind the near plane: division by depth would be wrong.
+;; Clip one edge against the near plane. The result contains zero, one,
+;; or two vertices, depending on which endpoints are inside the view.
+(define (clip-edge a b)
+  (cond [(and (in-front? a) (in-front? b)) (list b)]
+        [(in-front? a) (list (crossing a b))]
+        [(in-front? b) (list (crossing a b) b)]
+        [else empty]))
+
+;; Pair each vertex with its predecessor (including the closing edge).
+;; Join the clipped edges to obtain the polygon in its original winding order.
 (define (clip vertices)
-  (local [(define (edge a b)
-            (cond [(and (in-front? a) (in-front? b)) (list b)]
-                  [(in-front? a) (list (crossing a b))]
-                  [(in-front? b) (list (crossing a b) b)]
-                  [else empty]))]
-    (if (empty? vertices) empty
-        (foldr append empty (map edge (cons (last vertices) (drop-right vertices 1)) vertices)))))
+  (if (empty? vertices) empty
+      (local [(define predecessors (cons (last vertices) (drop-right vertices 1)))]
+        (foldr append empty (map clip-edge predecessors vertices)))))
 
 ;; Pinhole camera: screen displacement = focal length * position / depth.
 ;; racket/draw requires dotted coordinate pairs, rather than ASL Posns.
@@ -93,22 +111,29 @@
     (screen-pair (+ (/ width 2) (* ratio (vertex-x v)))
                  (- horizon-y (* ratio (vertex-y v))))))
 
-;; Return a projected polygon, or false when the face is not visible.
-(define (visible-piece vertices rgb)
-  (local [(define clipped
-            (cond [(andmap in-front? vertices) vertices]
-                  [(ormap in-front? vertices) (clip vertices)]
-                  [else empty]))]
-    (if (< (length clipped) 3) #false
-        (local [(define points (map project clipped))]
-          (if (or (andmap (lambda (p) (< (pair-x p) 0)) points)
-                  (andmap (lambda (p) (> (pair-x p) width)) points)
-                  (andmap (lambda (p) (< (pair-y p) 0)) points)
-                  (andmap (lambda (p) (> (pair-y p) height)) points))
-              #false
-              (local [(define depth (/ (apply + (map vertex-depth clipped))
-                                       (length clipped)))]
-                (make-piece depth points (fog-color rgb depth))))))))
+;; Reject a polygon only when all its points lie beyond the same screen edge.
+(define (outside-screen? points)
+  (or (andmap (lambda (p) (< (pair-x p) 0)) points)
+      (andmap (lambda (p) (> (pair-x p) width)) points)
+      (andmap (lambda (p) (< (pair-y p) 0)) points)
+      (andmap (lambda (p) (> (pair-y p) height)) points)))
+
+;; A visible polygon becomes a Piece ready for sorting and drawing.
+(define (polygon-piece vertices points rgb)
+  (if (or (< (length vertices) 3) (outside-screen? points)) #false
+      (local [(define depth (/ (apply + (map vertex-depth vertices))
+                               (length vertices)))]
+        (make-piece depth points (fog-color rgb depth)))))
+
+;; Three cases: reuse the cached projection, clip a crossing face, or discard.
+;; Clipping may turn a triangle into a quadrilateral, which the DC can draw.
+(define (visible-piece vertices projected rgb)
+  (cond [(andmap in-front? vertices) (polygon-piece vertices projected rgb)]
+        [(ormap in-front? vertices)
+         (local [(define clipped (clip vertices))]
+           (if (< (length clipped) 3) #false
+               (polygon-piece clipped (map project clipped) rgb)))]
+        [else #false]))
 
 ;; Blend the face's material into the atmospheric color with increasing depth.
 ;; Workers return numeric RGB lists, not graphical objects.
@@ -131,18 +156,27 @@
       (andmap (lambda (v) (< (* focal-length (vertex-y v))
                             (* (- horizon-y height) (vertex-depth v)))) vertices)))
 
-;; Transform shared vertices once. Invisible meshes never reach face clipping,
-;; projection, fog calculations or sorting.
+;; Read the three values indexed by a face, from either vertex vector.
+(define (face-values f cache)
+  (list (vector-ref cache (face-a f))
+        (vector-ref cache (face-b f))
+        (vector-ref cache (face-c f))))
+
+;; Do not divide by depth for points behind the near plane.
+(define (project-if-visible v)
+  (if (in-front? v) (project v) #false))
+
+;; Transform once, reject off-screen meshes, then project once per vertex.
+;; Every face references those same cached coordinates by index.
 (define (mesh-pieces object transform)
   (local [(define vertices (vector-map transform (mesh-vertices object)))]
     (if (outside-view? (vector->list vertices)) empty
-        (filter-map
-         (lambda (f)
-           (visible-piece (list (vector-ref vertices (face-a f))
-                                (vector-ref vertices (face-b f))
-                                (vector-ref vertices (face-c f)))
-                          (face-color f)))
-         (mesh-faces object)))))
+        (local [(define projected (vector-map project-if-visible vertices))
+                (define (face-piece f)
+                  (visible-piece (face-values f vertices)
+                                 (face-values f projected)
+                                 (face-color f)))]
+          (filter-map face-piece (mesh-faces object))))))
 
 ;; Native thread accepts keyword arguments. keyword-apply lets ASL call it
 ;; without importing Racket's application syntax. Keywords must be sorted.
@@ -151,21 +185,33 @@
                  (list (string->keyword "keep") (string->keyword "pool"))
                  (list 'results pool) (list task)))
 
-;; Every mesh is independent. Launch all jobs before waiting, then gather
-;; results in their original order so equal-depth faces remain deterministic.
-;; No worker accesses the geographic cache or writes to the final bitmap.
+;; Split the input into contiguous groups of at most ceil(n / workers).
+;; Keeping groups contiguous preserves the original mesh/face ordering, even
+;; when the workers finish in a different order.
+(define (mesh-batches objects workers)
+  (local [(define size (max 1 (ceiling (/ (length objects) workers))))
+          (define (split remaining)
+            (if (empty? remaining) empty
+                (local [(define n (min size (length remaining)))]
+                  (cons (take remaining n) (split (drop remaining n))))))]
+    (split objects)))
+
+;; A batch is simply a list of meshes processed sequentially.
+(define (process-meshes objects transform)
+  (foldr append empty (map (lambda (object) (mesh-pieces object transform)) objects)))
+
+(define (wait-for-job job)
+  (thread-wait job (lambda () (error 'render-scene "Mesh worker failed"))))
+
+;; Start all jobs before waiting for any of them. Collect in submission order,
+;; not completion order, so equal-depth faces retain their original order.
 (define (collect-pieces objects transform pool)
-  (local [(define (process object) (mesh-pieces object transform))]
-    (if (or (false? pool) (empty? objects) (empty? (rest objects)))
-        (foldr append empty (map process objects))
-        (local [(define jobs
-                  (map (lambda (object)
-                         (start-render-job (lambda () (process object)) pool))
-                       objects))]
-          (foldr append empty
-                 (map (lambda (job)
-                        (thread-wait job (lambda () (error 'render-scene "Mesh worker failed"))))
-                      jobs))))))
+  (if (or (false? pool) (empty? objects) (empty? (rest objects)))
+      (process-meshes objects transform)
+      (local [(define (start-batch batch)
+                (start-render-job (lambda () (process-meshes batch transform)) pool))
+              (define jobs (map start-batch (mesh-batches objects render-workers)))]
+        (foldr append empty (map wait-for-job jobs)))))
 
 ;; Painter's algorithm: draw distant faces first. Only this thread owns the DC.
 (: render-scene ((ListOf Mesh) Camera Image -> Image))

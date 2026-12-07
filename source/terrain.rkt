@@ -4,7 +4,6 @@
 ;; Original project: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix.
 (require sludges)
 (require racket/private/reqprov)
-(require (only-in racket/base [cons pair] [car pair-first] [cdr pair-rest]))
 (require (only-in racket/list remove-duplicates))
 (require (only-in racket/base hash-keys))
 (require (only-in racket/math degrees->radians exact-floor exact-round))
@@ -71,20 +70,35 @@
       (prune-geometry! nearby)
       (request-scenery! (remove-duplicates (cons origin nearby))))))
 
-;; A grid is stored row by row in a vector, with (steps + 1) samples per side.
+;; One row-major index formula is shared by height samples and mesh faces.
+(define (grid-index i j)
+  (+ i (* j (add1 steps))))
+
 (define (grid-ref grid i j)
-  (vector-ref grid (+ i (* j (add1 steps)))))
+  (vector-ref grid (grid-index i j)))
+
 (define (build-grid sample)
   (build-vector (sqr (add1 steps))
                 (lambda (k) (sample (remainder k (add1 steps)) (quotient k (add1 steps))))))
 
-;; Shared tile edges use the same elevation sample. Prefer the east/south
-;; neighbour's first pixel, with the current tile's last pixel as a fallback.
-(define (edge-samples index)
-  (cond [(zero? index) (list (pair 0 0) (pair -1 steps))]
-        [(= index steps) (list (pair 1 0) (pair 0 steps))]
-        [else (list (pair 0 index))]))
+;; An edge sample names a neighbouring tile offset and a vertex index in it.
+;; The order matters: prefer the east/south tile, then use the other tile.
+(define-struct edge-sample (offset index))
 
+(define (edge-samples index)
+  (cond [(zero? index) (list (make-edge-sample 0 0) (make-edge-sample -1 steps))]
+        [(= index steps) (list (make-edge-sample 1 0) (make-edge-sample 0 steps))]
+        [else (list (make-edge-sample 0 index))]))
+
+;; Look up a candidate vertex. An unloaded tile returns false, not height zero.
+(define (sample-height t xs ys)
+  (local [(define samples (scenery-ref (offset-tile t (edge-sample-offset xs)
+                                                    (edge-sample-offset ys))))]
+    (if (false? samples) #false
+        (grid-ref samples (edge-sample-index xs) (edge-sample-index ys)))))
+
+;; At a shared corner up to four tiles can supply the same elevation.
+;; Try candidates in priority order; stop at the first loaded tile.
 (define (corner-height t i j)
   (local [(define candidates
             (foldr append empty
@@ -93,12 +107,9 @@
           (define (find-height choices)
             (cond [(empty? choices) #false]
                   [else
-                   (local [(define xs (first (first choices)))
-                           (define ys (second (first choices)))
-                           (define samples
-                             (scenery-ref (offset-tile t (pair-first xs) (pair-first ys))))]
-                     (if (false? samples) (find-height (rest choices))
-                         (grid-ref samples (pair-rest xs) (pair-rest ys))))]))]
+                   (local [(define choice (first choices))
+                           (define h (sample-height t (first choice) (second choice)))]
+                     (if (false? h) (find-height (rest choices)) h))]))]
     (find-height candidates)))
 
 ;; Interpolate within the same two triangles used by the mesh, not a bilinear
@@ -161,6 +172,12 @@
 (define alpine-color (list 144 157 106))
 (define rock-color (list 151 145 132))
 (define snow-color (list 239 242 244))
+(define water-color (list 48 104 146))
+
+;; Water is only a face material. It adds no geometry and uses the same
+;; elevation samples, atmospheric haze and depth ordering as land.
+(define (cell-color mask i j elevation slope)
+  (if (water-cell? mask i j) water-color (terrain-color elevation slope)))
 
 ;; Linear interpolation blends the palette smoothly instead of drawing
 ;; sharp colour boundaries between altitude bands.
@@ -202,22 +219,27 @@
 ;; Construct the static height grid and two indexed faces per cell.
 (define (build-tile-geometry t signature)
   (local [(define heights (scenery-ref t))
-          (define zs (build-grid (lambda (i j)
-                                   (if (and (< 0 i steps) (< 0 j steps))
-                                       (grid-ref heights i j) (corner-height t i j)))))
-          (define (index i j) (+ i (* j (add1 steps))))
+          (define mask (lake-mask t))
+          ;; Interior vertices come from this tile; boundary vertices use
+          ;; the shared-edge rule above to avoid gaps between tiles.
+          (define (height-at i j)
+            (if (and (< 0 i steps) (< 0 j steps))
+                (grid-ref heights i j)
+                (corner-height t i j)))
+          (define zs (build-grid height-at))
           (define (cell k)
             (local [(define i (remainder k steps))
                     (define j (quotient k steps))
-                    (define a (index i j))
-                    (define b (index (add1 i) j))
-                    (define c (index i (add1 j)))
-                    (define d (index (add1 i) (add1 j)))
+                    ;; Four corner indices: a,b on top; c,d on bottom.
+                    (define a (grid-index i j))
+                    (define b (grid-index (add1 i) j))
+                    (define c (grid-index i (add1 j)))
+                    (define d (grid-index (add1 i) (add1 j)))
                     ;; Average the four corners to colour the entire cell.
                     (define elevation (/ (+ (vector-ref zs a) (vector-ref zs b)
                                             (vector-ref zs c) (vector-ref zs d)) 4))
                     (define slope (- (vector-ref zs b) (vector-ref zs c)))
-                    (define color (terrain-color elevation slope))]
+                    (define color (cell-color mask i j elevation slope))]
               (list (make-face a b d color) (make-face a d c color))))]
     (make-tile-geometry signature zs
                         (foldr append empty (build-list (sqr steps) cell)))))

@@ -73,15 +73,17 @@
                   string->bytes/utf-8 open-input-bytes))
 (require (only-in racket/draw read-bitmap))
 (require (only-in net/base64 base64-decode))
-(require (only-in "terrain-data.rkt" make-tile terrain-steps read-elevation))
+(require (only-in "terrain-data.rkt" make-tile terrain-steps read-elevation lake-mask water-cell?))
 (require/expose "terrain-data.rkt" (color->elevation elevation-url))
 (require/expose "terrain.rkt"
   (make-location map-location tile-at tiles-around wrapped-difference
-   make-world-position aircraft-camera zoom render-radius tile-count terrain-color))
+   make-world-position aircraft-camera zoom render-radius tile-count terrain-color cell-color
+   grid-index edge-samples edge-sample-offset edge-sample-index))
 (require (only-in "render-engine.rkt" make-vec3 make-camera make-face make-mesh render-scene))
 (require/expose "render-engine.rkt"
   (make-vertex vertex-depth vertex-x vertex-y project clip in-front? camera-transform
-   width height horizon-y focal-length collect-pieces piece-color outside-view?))
+   width height horizon-y focal-length collect-pieces piece-color piece-points outside-view? mesh-batches visible-piece
+   clip-edge outside-screen? face-values))
 (require (only-in racket/base make-parallel-thread-pool parallel-thread-pool-close))
 
 ;; PHYSICS ENGINE (physics.rkt)
@@ -1265,3 +1267,70 @@
 (check-expect (equal? ENGINE-SINGLE (list (first ENGINE-SERIAL))) #true)
 (check-expect (> (first (piece-color (first ENGINE-PARALLEL)))
                  (first (piece-color (second ENGINE-PARALLEL)))) #true)
+
+
+;; RENDERER REFINEMENT: combined rotation, cached projection, batching and lakes.
+;; Expected coordinates were calculated using the three original rotations,
+;; with nonzero heading, pitch, roll and camera translation.
+(define ENGINE-COMBINED
+  ((camera-transform (make-camera (make-vec3 7 -3 11) 32 -17 23))
+   (make-vec3 25 38 2)))
+(check-within (vertex-x ENGINE-COMBINED) -7.646966853039011 0.000001)
+(check-within (vertex-y ENGINE-COMBINED) 1.4773483799421832 0.000001)
+(check-within (vertex-depth ENGINE-COMBINED) 45.00379250366356 0.000001)
+
+;; Fully visible faces reuse their cached projections. A triangle crossing
+;; the near plane must still clip correctly even with a missing cached point.
+(define ENGINE-FRONT-VERTICES
+  (list (make-vertex -10 -10 100) (make-vertex 10 -10 100) (make-vertex 0 10 100)))
+(define ENGINE-CACHED-POINTS (map project ENGINE-FRONT-VERTICES))
+(check-expect (piece-points (visible-piece ENGINE-FRONT-VERTICES ENGINE-CACHED-POINTS (list 255 0 0)))
+              ENGINE-CACHED-POINTS)
+(define ENGINE-CROSS-VERTICES
+  (list (make-vertex 0 0 1) (make-vertex 1 -1 10) (make-vertex -1 1 10)))
+(check-expect (length (piece-points (visible-piece ENGINE-CROSS-VERTICES
+                                                   (list #false (project (second ENGINE-CROSS-VERTICES))
+                                                         (project (third ENGINE-CROSS-VERTICES)))
+                                                   (list 255 0 0)))) 4)
+(check-expect (visible-piece (list (make-vertex 0 0 1) (make-vertex 1 0 1) (make-vertex 0 1 1))
+                             (list #false #false #false) (list 255 0 0)) #false)
+
+;; Batches preserve input order and never exceed the configured job count.
+(check-expect (mesh-batches empty 8) empty)
+(check-expect (mesh-batches (list 1 2 3 4 5) 2) (list (list 1 2 3) (list 4 5)))
+(check-expect (length (mesh-batches (build-list 81 (lambda (i) i)) 8)) 8)
+(check-expect (foldr append empty (mesh-batches (build-list 81 (lambda (i) i)) 8))
+              (build-list 81 (lambda (i) i)))
+(define ENGINE-MANY (build-list 17 (lambda (i) (if (even? i) ENGINE-TRIANGLE ENGINE-BLUE-TRIANGLE))))
+(define ENGINE-BATCH-POOL (make-parallel-thread-pool 2))
+(define ENGINE-BATCHED (collect-pieces ENGINE-MANY ENGINE-STRAIGHT ENGINE-BATCH-POOL))
+(parallel-thread-pool-close ENGINE-BATCH-POOL)
+(check-expect (equal? ENGINE-BATCHED (collect-pieces ENGINE-MANY ENGINE-STRAIGHT #false)) #true)
+
+;; Packed mask indexing and known geographic water/land cells. No networking.
+(check-expect (water-cell? 1 0 0) #true)
+(check-expect (water-cell? 1 1 0) #false)
+(check-expect (water-cell? (expt 2 255) 15 15) #true)
+(check-expect (water-cell? (lake-mask (make-tile 12 2150 1457)) 2 7) #true) ; Lugano
+(check-expect (water-cell? (lake-mask (make-tile 12 2153 1457)) 8 8) #true) ; Como
+(check-expect (water-cell? (lake-mask (make-tile 12 2146 1458)) 6 0) #true) ; Maggiore
+(check-expect (water-cell? (lake-mask (make-tile 12 2149 1457)) 13 0) #false) ; Lugano city
+(check-expect (lake-mask (make-tile 11 2150 1457)) 0)
+(check-expect (lake-mask (make-tile 12 0 0)) 0)
+(check-expect (cell-color 1 0 0 0 0) (list 48 104 146))
+(check-expect (cell-color 0 0 0 1800 0) (terrain-color 1800 0))
+
+;; READABILITY REFACTOR: named helpers preserve the previous geometry rules.
+(check-expect (grid-index 0 0) 0)
+(check-expect (grid-index terrain-steps terrain-steps) (sub1 (sqr (add1 terrain-steps))))
+(check-expect (map edge-sample-offset (edge-samples 0)) (list 0 -1))
+(check-expect (map edge-sample-index (edge-samples 0)) (list 0 terrain-steps))
+(check-expect (map edge-sample-offset (edge-samples terrain-steps)) (list 1 0))
+(check-expect (map edge-sample-index (edge-samples terrain-steps)) (list 0 terrain-steps))
+(check-expect (face-values (make-face 2 0 1 (list 0 0 0)) (vector 10 20 30)) (list 30 10 20))
+(check-expect (clip empty) empty)
+(check-expect (length (clip-edge (make-vertex 0 0 1) (make-vertex 0 0 100))) 2)
+(check-expect (length (clip-edge (make-vertex 0 0 100) (make-vertex 0 0 1))) 1)
+(check-expect (outside-screen? (map project (list (make-vertex -1000 0 100)
+                                                (make-vertex -900 0 100)))) #true)
+(check-expect (outside-screen? ENGINE-CACHED-POINTS) #false)
