@@ -104,13 +104,12 @@
                                  (* size (- (posn-y top-left) (/ DESIGN-HEIGHT 2)))))
                        (round (* size ROUTE-SQUARE-SIZE)))))
 
-(: render-route-tile ((mixed Boolean Image) DegreeCoordinate PickPoints Number -> Image))
+(: render-route-tile ((mixed Boolean Image) DegreeCoordinate DegreeCoordinate Integer Number -> Image))
 ;; Scales the map and marks the selected point only when it is on this tile.
-(define (render-route-tile tile selected points side)
+(define (render-route-tile tile selected center zoom side)
   (if (false? tile)
       (square side "solid" (make-color 15 21 27))
-      (local [(define zoom (pick-points-zoom points))
-              (define view (coordinates->tile-columns (pick-points-center points) zoom))
+      (local [(define view (coordinates->tile-columns center zoom))
               (define scaled (scale (/ side (image-width tile)) tile))]
         (if (equal? view (coordinates->tile-columns selected zoom))
             (local [(define pixel (get-tile-pixel-remainder selected zoom))]
@@ -120,17 +119,22 @@
                            (* side (/ (posn-y pixel) 256)) scaled))
             scaled))))
 
-(: place-route-square (RouteSquare (mixed Boolean Image) DegreeCoordinate PickPoints String Image -> Image))
+(: place-route-square (RouteSquare (mixed Boolean Image) PickPoints Boolean Image -> Image))
 ;; Adds the label and border, then places the panel at its clickable bounds.
-(define (place-route-square bounds tile selected points label scene)
-  (local [(define side (route-square-side bounds))]
+(define (place-route-square bounds tile points departure? scene)
+  (local [(define side (route-square-side bounds))
+          (define selected (if departure? (pick-points-takeoff points) (pick-points-landing points)))
+          (define active? (equal? departure? (pick-points-altering-takeoff-map? points)))
+          (define label (string-append (if departure? "Departure" "Arrival")
+                                       (if active? " *" "")))]
     (if (= side 0)
         scene
         (place-image/align
          (above (scale (/ side ROUTE-SQUARE-SIZE)
                        (above (text label 20 "white") (rectangle 1 8 "solid" "transparent")))
                 (overlay (square side "outline" (make-color 66 83 97))
-                         (render-route-tile tile selected points side)))
+                         (render-route-tile tile selected (pick-points-center points departure?)
+                                            (pick-points-zoom points departure?) side)))
          (+ (route-square-x bounds) (/ side 2))
          (+ (route-square-y bounds) side) "center" "bottom" scene))))
 
@@ -202,68 +206,90 @@
                        (- (flyby-lane pass) (* (- progress 1/2) (flyby-climb pass)))))]
     (place-image sprite (if (flyby-reverse? pass) (- width x) x) y scene)))
 
-;; A Menu stores the animation tick, viewport, cached foreground and route selections.
-;; Both map panels share tile-download, initially #false.
+;; Menu keeps one asynchronous tile download per panel. #false means the
+;; next tick should request a tile. Neither drawing nor input waits for a worker.
 (define-struct menu ([tick Integer] [width Integer] [height Integer]
                     [size Number] [foreground Image] [points PickPoints]
-                    [tile-download (mixed Boolean (predicate promise?))]))
+                    [departure-download (mixed Boolean (predicate promise?))]
+                    [arrival-download (mixed Boolean (predicate promise?))]))
 
 (define INITIAL-MENU
   (make-menu 0 DESIGN-WIDTH DESIGN-HEIGHT 1
              (menu-foreground-at-size DESIGN-WIDTH DESIGN-HEIGHT 1)
-             INITIAL-PICK-POINTS #false))
+             INITIAL-PICK-POINTS #false #false))
 
 (: resize-menu (Menu Integer Integer -> Menu))
-;; Fits the foreground to the new viewport while preserving the animation tick.
+;; Fits the foreground to the new viewport, preserving both map requests.
 (define (resize-menu menu width height)
   (local [(define size (min (/ width DESIGN-WIDTH) (/ height DESIGN-HEIGHT)))]
     (make-menu (menu-tick menu) width height size
-               (menu-foreground-at-size width height size)
-               (menu-points menu) (menu-tile-download menu))))
+               (menu-foreground-at-size width height size) (menu-points menu)
+               (menu-departure-download menu) (menu-arrival-download menu))))
 
-(: download-map (PickPoints -> (predicate promise?)))
-;; Fetches the selected tile in the background; failures yield #false.
-(define (download-map points)
+(: download-map (PickPoints Boolean -> (predicate promise?)))
+;; Fetch the chosen panel's tile in the background; failures yield #false.
+(define (download-map points departure?)
   (delay/thread
    (with-handlers ([exn:fail? (lambda (_) #false)])
      (deg_coordinates->tile (make-Position 0 0 0)
-                            (pick-points-center points) (pick-points-zoom points)))))
+                            (pick-points-center points departure?)
+                            (pick-points-zoom points departure?)))))
 
-(: with-menu-map (Menu PickPoints (mixed Boolean (predicate promise?)) -> Menu))
-;; Changes only the map selections and their shared download.
-(define (with-menu-map menu points download)
+(: menu-download (Menu Boolean -> (mixed Boolean (predicate promise?))))
+(define (menu-download menu departure?)
+  (if departure? (menu-departure-download menu) (menu-arrival-download menu)))
+
+(: with-menu-map (Menu PickPoints (mixed Boolean (predicate promise?))
+                     (mixed Boolean (predicate promise?)) -> Menu))
+;; Update the map selections and downloads without changing the animation.
+(define (with-menu-map menu points departure-download arrival-download)
   (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
-             (menu-size menu) (menu-foreground menu) points download))
+             (menu-size menu) (menu-foreground menu) points
+             departure-download arrival-download))
+
+(: ensure-download (Menu Boolean -> (predicate promise?)))
+;; Keep the current request, or start one if its view was invalidated.
+(define (ensure-download menu departure?)
+  (local [(define download (menu-download menu departure?))]
+    (if (false? download) (download-map (menu-points menu) departure?) download)))
 
 (: advance-menu (Menu -> Menu))
-;; Advances the animation and starts a download only when none exists.
 (define (advance-menu menu)
-  (local [(define points (menu-points menu))
-          (define download (menu-tile-download menu))]
-    (make-menu (add1 (menu-tick menu)) (menu-width menu) (menu-height menu)
-               (menu-size menu) (menu-foreground menu) points
-               (if (false? download) (download-map points) download))))
+  (make-menu (add1 (menu-tick menu)) (menu-width menu) (menu-height menu)
+             (menu-size menu) (menu-foreground menu) (menu-points menu)
+             (ensure-download menu #true) (ensure-download menu #false)))
 
-(: menu-map-tile (Menu -> (mixed Boolean Image)))
-;; Returns a usable tile once the download finishes, or #false while waiting
-;; or if the download failed. The draw handler never waits for a download.
-(define (menu-map-tile menu)
-  (local [(define download (menu-tile-download menu))]
+(: menu-map-tile (Menu Boolean -> (mixed Boolean Image)))
+;; Read a completed promise only. A failed download or pending tile is blank.
+(define (menu-map-tile menu departure?)
+  (local [(define download (menu-download menu departure?))]
     (if (and (promise? download) (promise-forced? download))
         (local [(define tile (force download))]
           (if (and (image? tile) (> (image-width tile) 1)) tile #false))
         #false)))
 
+(: same-map-view? (PickPoints PickPoints Boolean -> Boolean))
+;; A tile is identified by its zoom and integer tile coordinates, not the marker.
+(define (same-map-view? old new departure?)
+  (local [(define zoom (pick-points-zoom old departure?))]
+    (and (= zoom (pick-points-zoom new departure?))
+         (equal? (coordinates->tile-columns (pick-points-center old departure?) zoom)
+                 (coordinates->tile-columns (pick-points-center new departure?) zoom)))))
+
 (: browse-menu-map (Menu String -> Menu))
-;; Pans or zooms via the picker when the previous download has finished.
-;; A view change clears the download so the next tick requests the new tile.
+;; C can switch maps even during a download. Pan/zoom waits only for the
+;; affected panel's current request; the other panel stays available.
 (define (browse-menu-map menu key)
-  (local [(define points (handle-key (menu-points menu) key))
-          (define download (menu-tile-download menu))]
-    (if (or (equal? points (menu-points menu))
-            (and (promise? download) (not (promise-forced? download))))
-        menu
-        (with-menu-map menu points #false))))
+  (local [(define old (menu-points menu))
+          (define points (handle-key old key))
+          (define departure? (pick-points-altering-takeoff-map? old))
+          (define download (menu-download menu departure?))
+          (define changed? (not (same-map-view? old points departure?)))]
+    (cond [(equal? points old) menu]
+          [(and changed? (promise? download) (not (promise-forced? download))) menu]
+          [else (with-menu-map menu points
+                               (if (and changed? departure?) #false (menu-departure-download menu))
+                               (if (and changed? (not departure?)) #false (menu-arrival-download menu)))])))
 
 (: route-square-contains? (RouteSquare Number Number -> Boolean))
 ;; Tests a viewport point against the square, including its top and left edges.
@@ -282,13 +308,13 @@
           (define right (menu-route-square menu #false))
           (define departure? (route-square-contains? left x y))
           (define bounds (if departure? left right))]
-    (if (and (image? (menu-map-tile menu))
+    (if (and (image? (menu-map-tile menu departure?))
              (or departure? (route-square-contains? right x y)))
         (with-menu-map menu
                        (handle-mouse (menu-points menu) departure?
                                      (/ (- x (route-square-x bounds)) (route-square-side bounds))
                                      (/ (- y (route-square-y bounds)) (route-square-side bounds)))
-                       (menu-tile-download menu))
+                       (menu-departure-download menu) (menu-arrival-download menu))
         menu)))
 
 (: airframe-for-key (String -> (Maybe Airframe)))
@@ -310,13 +336,10 @@
                    (rectangle width height "solid" "black")
                    FLYBYS))
           (define background (place-image (menu-foreground menu) (/ width 2) (/ height 2) sky))
-          (define tile (menu-map-tile menu))
           (define points (menu-points menu))]
-    (place-route-square (menu-route-square menu #false) tile (pick-points-landing points) points
-                        "Arrival"
-                        (place-route-square (menu-route-square menu #true) tile
-                                            (pick-points-takeoff points) points
-                                            "Departure" background))))
+    (place-route-square (menu-route-square menu #false) (menu-map-tile menu #false) points #false
+                        (place-route-square (menu-route-square menu #true) (menu-map-tile menu #true)
+                                            points #true background))))
 
 (provide Menu menu? INITIAL-MENU menu-width menu-height
          resize-menu advance-menu airframe-for-key render-menu)

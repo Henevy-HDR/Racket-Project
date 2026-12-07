@@ -198,6 +198,25 @@
   (and (not (flight-view-grounded? flight))
        (ground-reached? (flight-view-aircraft flight))))
 
+(define ARRIVAL-RADIUS 500) ; metres from the selected arrival point
+
+(: at-destination? (FlightView -> Boolean))
+;; Aircraft positions are local metres from departure; convert to longitude
+;; and latitude before comparing them with the geographic destination.
+(define (at-destination? flight)
+  (has_aircraft_arrived?
+   (distance->degree-coord (aircraft-position (flight-view-aircraft flight))
+                           (flight-view-departure flight))
+   (flight-view-arrival flight) ARRIVAL-RADIUS))
+
+(: completed-landing? (FlightView FlightView -> Boolean))
+;; Only the transition from air to a safe ground roll can complete the route.
+;; Passing overhead or parking within the radius cannot trigger completion.
+(define (completed-landing? previous next)
+  (and (not (flight-view-grounded? previous))
+       (flight-view-grounded? next)
+       (at-destination? next)))
+
 (: advance-flight-scene (FlightScene -> FlightScene))
 ;; Advances flight or one of the touchdown animations. Sound starts only when
 ;; an airborne flight first changes to a crash or completion scene.
@@ -211,7 +230,7 @@
               (local [(define impact (make-crash (flight-view-aircraft next) (draw-flight scene)
                                                   (current-milliseconds) 0))]
                 (begin (play-crash-sound) impact))]
-             [(and (not (flight-view-grounded? scene)) (flight-view-grounded? next))
+             [(completed-landing? scene next)
               (start-completion (flight-view-aircraft next) (draw-flight next))]
              [else (begin
                (update-terrain! (flight-view-aircraft next) (flight-view-departure next))
