@@ -1,4 +1,4 @@
-# Shakespear
+# Shakespeare
 
 This guide follows the flight simulator from the launcher to the cockpit and crash screen. Each section explains one source file and the functions that connect it to the rest of the program.
 
@@ -20,7 +20,7 @@ This guide follows the flight simulator from the launcher to the cockpit and cra
 | `PickPoints` and `Menu` | `PickPoints` stores the two route points, map centre, and zoom. `Menu` adds viewport information, the menu animation tick, pre-rendered artwork, and the shared tile request. |
 | `FlightView` | The aircraft and its airframe, viewport, route, grounded flag, cockpit map request and image, clouds, and windshield state. |
 | `Crash` | The aircraft at ground contact, the frozen cockpit image, the time of impact, and the current animation frame. |
-| `SimulatorWorld` | The state held by `big-bang`. It is a `Menu` or a `FlightScene`, and a `FlightScene` is a `FlightView` or a `Crash`. |
+| `SimulatorWorld` | The state held by `big-bang`. It is a `Menu` or a `FlightScene`, and a `      ` is a `FlightView` or a `Crash`. |
 
 The physics uses metres, seconds, and degrees for aircraft state, with throttle stored as an integer percentage. Aerodynamic calculations convert angles to radians as needed. The cockpit converts readings to feet, knots, and feet per minute for display.
 

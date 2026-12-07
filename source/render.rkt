@@ -86,7 +86,7 @@
 (define (render-scenery-credit cockpit departure)
   (if (terrain-ready? departure)
       (local [(define credit
-                (text "© OpenStreetMap contributors · Elevation: Mapzen / AWS" 12 "white"))
+                (text "© OpenStreetMap contributors Elevation: Mapzen / AWS" 12 "white"))
               (define badge
                 (overlay credit (rectangle (+ 14 (image-width credit)) 21 "solid"
                                            (make-color 17 21 25 230))))]
