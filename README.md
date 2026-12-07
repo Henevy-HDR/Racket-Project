@@ -58,4 +58,4 @@ This snapshot contains 412 source-level check declarations, covering the aircraf
 
 Map imagery: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Elevation: Mapzen / AWS. Lake data: GSHHG/GSHHS; see [terrain data notices](resources/terrain/NOTICE.md) and accompanying licenses.
 
-OpenAI Codex assisted with implementation and debugging, including takeoff and fullscreen behavior, and drafting project documentation. ChatGPT assisted with later refactoring, branch synchronization, mapping integration, renderer development and documentation. The final team remains responsible for reviewing and validating the code.
+OpenAI Codex assisted with the generation of the planes shilonuettes.png and with assistance into understanding Painter's algorithm. 
