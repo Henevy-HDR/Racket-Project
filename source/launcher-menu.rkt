@@ -104,30 +104,33 @@
                                  (* size (- (posn-y top-left) (/ DESIGN-HEIGHT 2)))))
                        (round (* size ROUTE-SQUARE-SIZE)))))
 
+(: render-route-tile ((mixed Boolean Image) DegreeCoordinate PickPoints Number -> Image))
+;; Scales the map and marks the selected point only when it is on this tile.
+(define (render-route-tile tile selected points side)
+  (if (false? tile)
+      (square side "solid" (make-color 15 21 27))
+      (local [(define zoom (pick-points-zoom points))
+              (define view (coordinates->tile-columns (pick-points-center points) zoom))
+              (define scaled (scale (/ side (image-width tile)) tile))]
+        (if (equal? view (coordinates->tile-columns selected zoom))
+            (local [(define pixel (get-tile-pixel-remainder selected zoom))]
+              ;; Tile coordinates are in 256 pixels; scale them to the panel.
+              (place-image (circle 4 "solid" "red")
+                           (* side (/ (posn-x pixel) 256))
+                           (* side (/ (posn-y pixel) 256)) scaled))
+            scaled))))
+
 (: place-route-square (RouteSquare (mixed Boolean Image) DegreeCoordinate PickPoints String Image -> Image))
-;; Draws a labeled panel with a placeholder or the loaded tile. The red marker
-;; is visible when the selected coordinate lies on the displayed tile.
+;; Adds the label and border, then places the panel at its clickable bounds.
 (define (place-route-square bounds tile selected points label scene)
-  (local [(define side (route-square-side bounds))
-          (define panel
-            (if (or (false? tile) (= side 0))
-                (square side "solid" (make-color 15 21 27))
-                (local [(define zoom (pick-points-zoom points))
-                        (define view (coordinates->tile-columns (pick-points-center points) zoom))
-                        (define scaled-tile (scale (/ side (image-width tile)) tile))]
-                  (if (equal? view (coordinates->tile-columns selected zoom))
-                      (local [(define pixel (get-tile-pixel-remainder selected zoom))]
-                        (place-image (circle 4 "solid" "red")
-                                     (* side (/ (posn-x pixel) 256))
-                                     (* side (/ (posn-y pixel) 256))
-                                     scaled-tile))
-                      scaled-tile))))]
+  (local [(define side (route-square-side bounds))]
     (if (= side 0)
         scene
         (place-image/align
          (above (scale (/ side ROUTE-SQUARE-SIZE)
                        (above (text label 20 "white") (rectangle 1 8 "solid" "transparent")))
-                (overlay (square side "outline" (make-color 66 83 97)) panel))
+                (overlay (square side "outline" (make-color 66 83 97))
+                         (render-route-tile tile selected points side)))
          (+ (route-square-x bounds) (/ side 2))
          (+ (route-square-y bounds) side) "center" "bottom" scene))))
 
@@ -137,10 +140,8 @@
   (place-image (scale size MENU-FOREGROUND) (/ width 2) (/ height 2)
                (rectangle width height "solid" "transparent")))
 
-;; A Flyby describes one looping background pass. The sprite includes its trail.
-;; ticks is the cycle duration and offset staggers the start, both in ticks.
-;; lane locates the pass midpoint and climb gives its rise as fractions of screen height.
-;; reverse? marks a pass that travels from right to left.
+;; A Flyby stores a sprite with its trail, cycle duration and start offset (ticks).
+;; lane and climb give its midpoint and rise as fractions of screen height; reverse? flips travel.
 (define-struct flyby ([sprite-image Image] [ticks Integer] [offset Integer]
                      [lane Number] [climb Number] [reverse? Boolean]))
 
@@ -187,21 +188,22 @@
                     460 392 0.57 0.27 #false)))
 
 (: place-flyby (Flyby Integer Number Image -> Image))
-;; Places the scaled sprite on its path at the given tick. It wraps once offscreen.
+;; Progress runs from 0 to 1 on each pass; the margin keeps the wrap offscreen.
 (define (place-flyby pass tick size scene)
   (local [(define sprite (scale size (flyby-sprite-image pass)))
           (define margin (+ 1 (/ (image-width sprite) 2)))
           (define width (image-width scene))
-          (define height (image-height scene))
           (define progress (/ (modulo (+ tick (flyby-offset pass)) (flyby-ticks pass))
                               (flyby-ticks pass)))
+          ;; Travel from -margin to width + margin, reversing when needed.
           (define x (- (* progress (+ width (* 2 margin))) margin))
-          (define y (* height (- (flyby-lane pass) (* (- progress 1/2) (flyby-climb pass)))))]
+          ;; The lane is the midpoint; climb is the rise across the whole pass.
+          (define y (* (image-height scene)
+                       (- (flyby-lane pass) (* (- progress 1/2) (flyby-climb pass)))))]
     (place-image sprite (if (flyby-reverse? pass) (- width x) x) y scene)))
 
-;; A Menu stores the animation tick, viewport size and cached foreground,
-;; along with the route selections and the download shared by both map panels.
-;; tile-download is #false until advance-menu requests the tile.
+;; A Menu stores the animation tick, viewport, cached foreground and route selections.
+;; Both map panels share tile-download, initially #false.
 (define-struct menu ([tick Integer] [width Integer] [height Integer]
                     [size Number] [foreground Image] [points PickPoints]
                     [tile-download (mixed Boolean (predicate promise?))]))
@@ -219,18 +221,28 @@
                (menu-foreground-at-size width height size)
                (menu-points menu) (menu-tile-download menu))))
 
+(: download-map (PickPoints -> (predicate promise?)))
+;; Fetches the selected tile in the background; failures yield #false.
+(define (download-map points)
+  (delay/thread
+   (with-handlers ([exn:fail? (lambda (_) #false)])
+     (deg_coordinates->tile (make-Position 0 0 0)
+                            (pick-points-center points) (pick-points-zoom points)))))
+
+(: with-menu-map (Menu PickPoints (mixed Boolean (predicate promise?)) -> Menu))
+;; Changes only the map selections and their shared download.
+(define (with-menu-map menu points download)
+  (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
+             (menu-size menu) (menu-foreground menu) points download))
+
 (: advance-menu (Menu -> Menu))
-;; Advances the animation and starts the shared tile download when the view changes.
+;; Advances the animation and starts a download only when none exists.
 (define (advance-menu menu)
-  (make-menu (add1 (menu-tick menu)) (menu-width menu) (menu-height menu)
-             (menu-size menu) (menu-foreground menu) (menu-points menu)
-             (if (false? (menu-tile-download menu))
-                 (delay/thread
-                  (with-handlers ([exn:fail? (lambda (_) #false)])
-                    (deg_coordinates->tile (make-Position 0 0 0)
-                                           (pick-points-center (menu-points menu))
-                                           (pick-points-zoom (menu-points menu)))))
-                 (menu-tile-download menu))))
+  (local [(define points (menu-points menu))
+          (define download (menu-tile-download menu))]
+    (make-menu (add1 (menu-tick menu)) (menu-width menu) (menu-height menu)
+               (menu-size menu) (menu-foreground menu) points
+               (if (false? download) (download-map points) download))))
 
 (: menu-map-tile (Menu -> (mixed Boolean Image)))
 ;; Returns a usable tile once the download finishes, or #false while waiting
@@ -251,8 +263,7 @@
     (if (or (equal? points (menu-points menu))
             (and (promise? download) (not (promise-forced? download))))
         menu
-        (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
-                   (menu-size menu) (menu-foreground menu) points #false))))
+        (with-menu-map menu points #false))))
 
 (: route-square-contains? (RouteSquare Number Number -> Boolean))
 ;; Tests a viewport point against the square, including its top and left edges.
@@ -273,12 +284,11 @@
           (define bounds (if departure? left right))]
     (if (and (image? (menu-map-tile menu))
              (or departure? (route-square-contains? right x y)))
-        (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
-                   (menu-size menu) (menu-foreground menu)
-                   (handle-mouse (menu-points menu) departure?
-                                 (/ (- x (route-square-x bounds)) (route-square-side bounds))
-                                 (/ (- y (route-square-y bounds)) (route-square-side bounds)))
-                   (menu-tile-download menu))
+        (with-menu-map menu
+                       (handle-mouse (menu-points menu) departure?
+                                     (/ (- x (route-square-x bounds)) (route-square-side bounds))
+                                     (/ (- y (route-square-y bounds)) (route-square-side bounds)))
+                       (menu-tile-download menu))
         menu)))
 
 (: airframe-for-key (String -> (Maybe Airframe)))
@@ -299,14 +309,14 @@
             (foldl (lambda (pass scene) (place-flyby pass (menu-tick menu) (menu-size menu) scene))
                    (rectangle width height "solid" "black")
                    FLYBYS))
-          (define foreground (place-image (menu-foreground menu) (/ width 2) (/ height 2) sky))
+          (define background (place-image (menu-foreground menu) (/ width 2) (/ height 2) sky))
           (define tile (menu-map-tile menu))
           (define points (menu-points menu))]
     (place-route-square (menu-route-square menu #false) tile (pick-points-landing points) points
                         "Arrival"
                         (place-route-square (menu-route-square menu #true) tile
                                             (pick-points-takeoff points) points
-                                            "Departure" foreground))))
+                                            "Departure" background))))
 
 (provide Menu menu? INITIAL-MENU menu-width menu-height
          resize-menu advance-menu airframe-for-key render-menu)

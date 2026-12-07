@@ -117,16 +117,32 @@
     (map (lambda (a b) (exact-round (+ (* (- 1 fog) a) (* fog b))))
          rgb (list 175 199 208))))
 
-;; Transform each shared vertex only once, then process its indexed faces.
+;; Reject a whole mesh only if every vertex is outside the same viewing plane.
+;; Multiply the projection inequalities by depth instead of dividing by it:
+;; this also works for meshes that cross the near plane.
+(define (outside-view? vertices)
+  (or (andmap (lambda (v) (not (in-front? v))) vertices)
+      (andmap (lambda (v) (< (* focal-length (vertex-x v))
+                            (* (- (/ width 2)) (vertex-depth v)))) vertices)
+      (andmap (lambda (v) (> (* focal-length (vertex-x v))
+                            (* (/ width 2) (vertex-depth v)))) vertices)
+      (andmap (lambda (v) (> (* focal-length (vertex-y v))
+                            (* horizon-y (vertex-depth v)))) vertices)
+      (andmap (lambda (v) (< (* focal-length (vertex-y v))
+                            (* (- horizon-y height) (vertex-depth v)))) vertices)))
+
+;; Transform shared vertices once. Invisible meshes never reach face clipping,
+;; projection, fog calculations or sorting.
 (define (mesh-pieces object transform)
   (local [(define vertices (vector-map transform (mesh-vertices object)))]
-    (filter-map
-     (lambda (f)
-       (visible-piece (list (vector-ref vertices (face-a f))
-                            (vector-ref vertices (face-b f))
-                            (vector-ref vertices (face-c f)))
-                      (face-color f)))
-     (mesh-faces object))))
+    (if (outside-view? (vector->list vertices)) empty
+        (filter-map
+         (lambda (f)
+           (visible-piece (list (vector-ref vertices (face-a f))
+                                (vector-ref vertices (face-b f))
+                                (vector-ref vertices (face-c f)))
+                          (face-color f)))
+         (mesh-faces object)))))
 
 ;; Native thread accepts keyword arguments. keyword-apply lets ASL call it
 ;; without importing Racket's application syntax. Keywords must be sorted.

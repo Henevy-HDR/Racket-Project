@@ -43,6 +43,6 @@ Weather is chosen at the start of each flight. Use **V** to clear the windshield
 2. As the altimeter approaches zero, raise the nose gently with **Up** to reduce the descent rate. Aim for the vertical speed indicator to be near zero at touchdown.
 3. When you reach zero altitude, a descent of **5 m/s or less** (about **984 ft/min down**) returns the aircraft to the ground roll. Pitch, bank, and vertical speed reset to zero. You can keep rolling or build power for another takeoff.
 
-Touchdown is judged by vertical speed. The simulator uses flat ground at zero altitude. A touchdown outside the safe vertical-speed range starts the crash animation.
+Touchdown is judged by vertical speed (−5 to 0 m/s), pitch (−10° to 15°), and bank (±15°). The simulator uses flat ground at zero altitude. Safe touchdown starts the completion animation; unsafe touchdown starts the crash animation.
 
 The hills you see through the windshield are scenery. Touchdown uses the same flat ground everywhere. After a crash, press **Esc** to return to the aircraft menu.

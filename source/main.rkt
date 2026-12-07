@@ -87,10 +87,17 @@
                     (flight-view-departure flight) (flight-view-arrival flight)
                     clouds glass))
 
+(: signed-angle (Number -> Number))
+;; Controls allow full rotations. Express the attitude in [-180, 180).
+(define (signed-angle angle)
+  (- angle (* 360 (floor (/ (+ angle 180) 360)))))
+
 (: safe-touchdown? (Aircraft -> Boolean))
-;; A landing is safe if the descent is sufficiently gentle.
+;; A safe landing needs a gentle descent and an approximately level attitude.
 (define (safe-touchdown? plane)
-  (<= -5 (aircraft-vspeed plane) 0))
+  (and (<= -5 (aircraft-vspeed plane) 0)
+       (<= -10 (signed-angle (aircraft-pitch plane)) 15)
+       (<= (abs (signed-angle (aircraft-roll plane))) 15)))
 
 (: advance-flight (FlightView -> FlightView))
 ;; Advances flight physics and handles successful landings.

@@ -59,7 +59,7 @@
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
 
 (require/expose "launcher-menu.rkt"
-  (make-menu menu-tick menu-size menu-foreground))
+  (make-menu menu-tick menu-size menu-foreground menu-tile-download))
 
 (require/expose "main.rkt"
   (INITIAL-POSITION make-flight-view flight-view-grounded?
@@ -81,7 +81,7 @@
 (require (only-in "render-engine.rkt" make-vec3 make-camera make-face make-mesh render-scene))
 (require/expose "render-engine.rkt"
   (make-vertex vertex-depth vertex-x vertex-y project clip in-front? camera-transform
-   width height horizon-y focal-length collect-pieces piece-color))
+   width height horizon-y focal-length collect-pieces piece-color outside-view?))
 (require (only-in racket/base make-parallel-thread-pool parallel-thread-pool-close))
 
 ;; PHYSICS ENGINE (physics.rkt)
@@ -896,6 +896,24 @@
 
 ;; At 1920 × 1080, the maps start at (70, 433) and (1557, 433), with 293-pixel sides.
 (define ROUTE-TEST-MENU (with-route-test-tile (resize-menu INITIAL-MENU 1920 1080)))
+
+;; Existing downloads must survive ticks; a pending tile cannot be used or replaced.
+(define ROUTE-PENDING-DOWNLOAD (delay ROUTE-TEST-TILE))
+(define ROUTE-PENDING-MENU
+  (make-menu 0 (menu-width ROUTE-TEST-MENU) (menu-height ROUTE-TEST-MENU)
+             (menu-size ROUTE-TEST-MENU) (menu-foreground ROUTE-TEST-MENU)
+             (menu-points ROUTE-TEST-MENU) ROUTE-PENDING-DOWNLOAD))
+(check-expect (menu-tick (advance-menu ROUTE-PENDING-MENU)) 1)
+(check-expect (menu-points (browse-menu-map ROUTE-PENDING-MENU "right"))
+              (menu-points ROUTE-PENDING-MENU))
+(check-expect (menu-points (select-menu-point ROUTE-PENDING-MENU 170 533))
+              (menu-points ROUTE-PENDING-MENU))
+(check-expect (image-width (render-menu ROUTE-PENDING-MENU)) 1920)
+(check-expect (eq? (menu-tile-download (advance-menu ROUTE-PENDING-MENU))
+                   ROUTE-PENDING-DOWNLOAD) #true)
+(check-expect (promise-forced? ROUTE-PENDING-DOWNLOAD) #false)
+(check-expect (menu-tick (advance-menu ROUTE-TEST-MENU)) 1)
+(check-expect (menu-points (advance-menu ROUTE-TEST-MENU)) (menu-points ROUTE-TEST-MENU))
 (check-expect (select-menu-point ROUTE-TEST-MENU 16 321) ROUTE-TEST-MENU)
 (check-expect (select-menu-point ROUTE-TEST-MENU 363 533) ROUTE-TEST-MENU)
 (check-expect (select-menu-point (resize-menu INITIAL-MENU 1920 1080) 170 533)
@@ -913,6 +931,8 @@
 (check-within (get-tile-pixel-remainder ROUTE-TEST-ARRIVAL ROUTE-TEST-ZOOM)
               (make-posn (* 256 200/293) (* 256 150/293)) 0.0001)
 (check-expect (crop 170 533 1 1 (render-menu ROUTE-TEST-SELECTED))
+              (square 1 "solid" "red"))
+(check-expect (crop 1757 583 1 1 (render-menu ROUTE-TEST-SELECTED))
               (square 1 "solid" "red"))
 
 (define ROUTE-TEST-PANNED (browse-menu-map ROUTE-TEST-SELECTED "right"))
@@ -1043,9 +1063,21 @@
       (list -5001/1000 -5 0 1/1000))
  (list #false #true #true #false))
 
+;; Attitude limits are inclusive and whole turns do not change attitude.
+(check-expect
+ (map (lambda (pitch)
+        (safe-touchdown? (make-aircraft INITIAL-POSITION 0 70 0 pitch 0 -1 0)))
+      (list -11 -10 15 16 350 375 180))
+ (list #false #true #true #false #true #true #false))
+(check-expect
+ (map (lambda (roll)
+        (safe-touchdown? (make-aircraft INITIAL-POSITION 0 70 0 0 roll -1 0)))
+      (list -16 -15 15 16 345 375 180))
+ (list #false #true #true #false #true #true #false))
+
 ;; A gentle touchdown levels both pitch and bank as the ground roll starts.
 (define APPROACH-PLANE
-  (make-aircraft INITIAL-POSITION 1/100 70 0 1 20 -1 0))
+  (make-aircraft INITIAL-POSITION 1/100 70 0 1 10 -1 0))
 (define APPROACH-VIEW
   (make-flight-view APPROACH-PLANE CESSNA-172 960 540 #false
                     ROUTE-TEST-COCKPIT-TILE map-area ROUTE-TEST-DEPARTURE ROUTE-TEST-ARRIVAL
@@ -1074,6 +1106,14 @@
 (check-expect (< (aircraft-vspeed (flight-view-aircraft HARD-TOUCHDOWN-VIEW)) -5) #true)
 (check-expect (flight-view-grounded? HARD-TOUCHDOWN-VIEW) #false)
 (check-expect (flight-ended? HARD-TOUCHDOWN-VIEW) #true)
+
+;; An otherwise gentle touchdown with excessive bank must not succeed.
+(define BANKED-TOUCHDOWN-VIEW
+  (advance-flight (with-flight-state APPROACH-VIEW
+                                    (set-roll APPROACH-PLANE 30)
+                                    #false start-cloud-world dry-windshield)))
+(check-expect (flight-view-grounded? BANKED-TOUCHDOWN-VIEW) #false)
+(check-expect (flight-ended? BANKED-TOUCHDOWN-VIEW) #true)
 
 ;; Windshield controls and cockpit integration
 
@@ -1177,6 +1217,15 @@
 (check-within (vertex-y (ENGINE-ROLL (make-vec3 100 100 0))) 100 0.00001)
 (check-within (terrain-first (project (make-vertex 10 0 100)))
               (+ (/ width 2) (/ focal-length 10)) 0.00001)
+;; Mesh rejection must retain triangles crossing the screen or near plane.
+(check-expect (outside-view? (list (make-vertex 0 0 -10) (make-vertex 1 0 1))) #true)
+(check-expect (outside-view? (list (make-vertex -1000 0 100) (make-vertex -900 0 100))) #true)
+(check-expect (outside-view? (list (make-vertex 1000 0 100) (make-vertex 900 0 100))) #true)
+(check-expect (outside-view? (list (make-vertex 0 1000 100) (make-vertex 0 900 100))) #true)
+(check-expect (outside-view? (list (make-vertex 0 -1000 100) (make-vertex 0 -900 100))) #true)
+(check-expect (outside-view? (list (make-vertex -1000 0 100) (make-vertex 1000 0 100))) #false)
+(check-expect (outside-view? (list (make-vertex 0 0 -10) (make-vertex 0 0 100))) #false)
+
 ;; Palette anchors, interpolation and shading limits.
 (check-expect (terrain-color 0 0) (list 91 129 74))
 (check-expect (terrain-color 1800 0) (list 144 157 106))

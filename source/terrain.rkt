@@ -6,6 +6,7 @@
 (require racket/private/reqprov)
 (require (only-in racket/base [cons pair] [car pair-first] [cdr pair-rest]))
 (require (only-in racket/list remove-duplicates))
+(require (only-in racket/base hash-keys))
 (require (only-in racket/math degrees->radians exact-floor exact-round))
 (require (only-in "mapping.rkt" distance->degree-coord))
 (require "model.rkt")
@@ -66,7 +67,9 @@
 (define (update-terrain! plane departure)
   (local [(define nearby (tiles-around (map-location (plane-coordinates plane departure))))
           (define origin (tile-at (map-location departure)))]
-    (request-scenery! (remove-duplicates (cons origin nearby)))))
+    (begin
+      (prune-geometry! nearby)
+      (request-scenery! (remove-duplicates (cons origin nearby))))))
 
 ;; A grid is stored row by row in a vector, with (steps + 1) samples per side.
 (define (grid-ref grid i j)
@@ -181,17 +184,27 @@
     (map (lambda (channel) (max 0 (min 255 (+ channel shade))))
          (elevation-color elevation))))
 
-;; One vertex vector per tile, with two indexed triangular faces per cell.
-(define (tile-mesh t world-position)
+;; Heights and faces are static until a neighbouring tile arrives or changes.
+;; The signature holds the actual elevation vectors, including missing neighbours.
+(define-struct tile-geometry (signature heights faces))
+(define geometry-cache (make-hash))
+
+(define (tile-signature t)
+  (foldr append empty
+         (map (lambda (dy)
+                (map (lambda (dx) (scenery-ref (offset-tile t dx dy)))
+                     (list -1 0 1)))
+              (list -1 0 1))))
+
+(define (same-signature? a b)
+  (andmap (lambda (same?) same?) (map eq? a b)))
+
+;; Construct the static height grid and two indexed faces per cell.
+(define (build-tile-geometry t signature)
   (local [(define heights (scenery-ref t))
           (define zs (build-grid (lambda (i j)
                                    (if (and (< 0 i steps) (< 0 j steps))
                                        (grid-ref heights i j) (corner-height t i j)))))
-          (define vertices
-            (build-grid (lambda (i j)
-                          (world-position (+ (tile-x t) (/ i steps #i1.0))
-                                          (+ (tile-y t) (/ j steps #i1.0))
-                                          (grid-ref zs i j)))))
           (define (index i j) (+ i (* j (add1 steps))))
           (define (cell k)
             (local [(define i (remainder k steps))
@@ -206,7 +219,34 @@
                     (define slope (- (vector-ref zs b) (vector-ref zs c)))
                     (define color (terrain-color elevation slope))]
               (list (make-face a b d color) (make-face a d c color))))]
-    (make-mesh vertices (foldr append empty (build-list (sqr steps) cell)))))
+    (make-tile-geometry signature zs
+                        (foldr append empty (build-list (sqr steps) cell)))))
+
+(define (geometry-for t)
+  (local [(define signature (tile-signature t))
+          (define cached (hash-ref geometry-cache t #false))]
+    (if (and (not (false? cached))
+             (same-signature? signature (tile-geometry-signature cached)))
+        cached
+        (local [(define geometry (build-tile-geometry t signature))]
+          (begin (hash-set! geometry-cache t geometry) geometry)))))
+
+;; Only the aircraft-relative coordinates change every frame. Keep the same
+;; geographic projection, height samples, shared boundaries and face colors.
+(define (tile-mesh t world-position)
+  (local [(define geometry (geometry-for t))
+          (define vertices
+            (build-grid (lambda (i j)
+                          (world-position (+ (tile-x t) (/ i steps #i1.0))
+                                          (+ (tile-y t) (/ j steps #i1.0))
+                                          (grid-ref (tile-geometry-heights geometry) i j)))))]
+    (make-mesh vertices (tile-geometry-faces geometry))))
+
+;; Bound the cache to the current scene, just like the elevation cache.
+(define (prune-geometry! nearby)
+  (for-each (lambda (t) (hash-remove! geometry-cache t))
+            (filter (lambda (t) (not (member? t nearby)))
+                    (hash-keys geometry-cache))))
 
 ;; If there is no elevation datum, leave the original sky unchanged.
 (: render-terrain (Aircraft DegreeCoordinate Image -> Image))
