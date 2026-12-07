@@ -1,33 +1,61 @@
 # Instrument-Based Interactive Flight Simulator
 
-Programming Fundamentals 1, Fall 2026
+Programming Fundamentals 1, Fall 2026 · Università della Svizzera italiana
 
 Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini
 
-Open `source/launcher.rkt` in DrRacket 9.3 and click **Run**. The [user guide](docs/Felix_Lorenzo_PF1_User.md) covers setup and controls. The [developer guide](docs/Felix_Lorenzo_PF1_Developer.md) explains the code and tests.
+**Experimental branch — geographic 3D scenery**
 
-## Milestone
+An interactive fullscreen flight simulator written in Racket. Choose an aircraft and two geographic route endpoints, take off, navigate using cockpit instruments and land at the selected destination. The two branches share the flight model, controls, menu, navigation, weather and landing behavior; the experimental branch adds geographic scenery.
 
-- Connected keyboard controls, cockpit instruments, and simplified flight physics. The prototype started in the air and updated speed, altitude, heading, and position until it reached the ground.
-- Built an altimeter, airspeed indicator, compass, artificial horizon, vertical speed indicator, throttle display, and a yoke that follows roll. The physics uses metric units and the instruments display feet, knots, and feet per minute.
-- Started the OpenStreetMap tile prototype. At the milestone it was separate from the cockpit. Added checks for physics, controls, and instruments.
+## Getting started
+
+1. Install the full desktop distribution of Racket 9.3 (including DrRacket).
+2. If the Sludges package is missing, run `raco pkg install --auto sludges` using the matching Racket installation.
+3. Extract the archive, retaining `source/` and `resources/` in their original locations. Open `source/launcher.rkt` in DrRacket and click **Run**. The source files already specify their teaching-language levels.
+
+Alternatively, launch from the project root in a desktop session with `racket source/launcher.rkt`. An internet connection is needed to retrieve live map tiles and terrain elevations; the physics itself does not depend on network access.
+
+- [User guide](docs/Felix_Lorenzo_PF1_User.md): setup, controls, route selection, takeoff and landing.
+- [Shakespeare — developer guide](Shakespear.md): program flow, data definitions and source-module responsibilities.
+- [3D renderer guide](renderer-docs.md): geometry, camera mathematics, clipping, caching, parallel rendering and lake masks.
+
+## Features and operation
+
+- Eight aircraft based on real models and one experimental test plane. Each uses the same physics functions with different airframe parameters.
+- Native fullscreen `big-bang` event loop, animated aircraft menu and independently navigable departure and arrival maps. Press **C** to change the active map, arrows to pan and **+ / -** to zoom. Click a loaded map to choose its endpoint; press **1–9** to start a flight.
+- Ground roll, takeoff, banking, climb, descent and landing, with instruments for altitude, airspeed, vertical speed, heading, pitch, bank and throttle. Physics uses metres and seconds; the cockpit displays feet, knots and feet per minute.
+- Live cockpit map with a heading marker and altitude-dependent zoom. The route endpoints use longitude and latitude; flight positions use local metres east and north of departure. Haversine distance validates arrival.
+- Animated clouds, randomized clear/rainy weather, a toggleable windshield wiper, crash animation and sound, and a successful landing celebration with fireworks and music.
+
+### Landing rules
+
+The simulator uses a flat ground plane at altitude zero. A touchdown is safe when vertical speed is between −5 and 0 m/s, signed pitch is between −10° and +15°, and absolute signed bank is at most 15°. A safe touchdown within 500 metres of the arrival point completes the route. A safe touchdown elsewhere returns the aircraft to ground roll; an unsafe touchdown triggers the crash scene. Flying over the destination is not enough to complete the route. Escape returns to a fresh menu from a flight or either end scene; Escape in the menu exits.
+
+### Branch-specific scenery
+
+The experimental branch draws geographic terrain and regional Alpine lakes through the windshield. The terrain is downloaded asynchronously from the Mapzen/AWS Terrarium elevation service; lake masks are bundled offline. See [renderer-docs.md](renderer-docs.md) for the complete rendering pipeline, mathematical derivations, performance optimizations and data attribution.
 
 ## Changes since the milestone
 
-- Added a fullscreen aircraft menu with eight models based on real aircraft and a separate test plane. All aircraft share the same physics functions. Their mass, thrust, wing geometry, and aerodynamic coefficients come from the selected `Airframe`.
-- Added ground roll, takeoff, and landing. Each flight starts parked at the selected departure. At zero altitude, a vertical speed between −5 and 0 m/s, pitch between −10° and 15°, and bank within ±15° qualify as a safe landing and start the completion animation. An unsafe touchdown starts the crash animation and sound.
-- Integrated live OpenStreetMap tiles into the launcher and cockpit. The launcher lets users select a departure and an arrival point. In flight, the map shows the aircraft's heading and position within the current tile and changes zoom with altitude.
-- Added animated clouds, flights that start in either clear or rainy weather, and a keyboard-operated wiper. The experimental windshield streams elevation tiles in the background and draws the ground as a shaded mesh. Escape returns from flight to the menu and exits from the menu.
-- The automated checks cover aircraft differences, takeoff, touchdown, route selection, cockpit drawing, and terrain rendering. Before this revision, the documented run passed 321 of 322 checks; the experimental cruise-level check reported a `+nan.0` airspeed. Run `raco test source/test.rkt` to verify the revised checks. Live downloads are outside these checks.
+The milestone prototype began in the air, connected basic keyboard input and cockpit instruments to the physics engine, and had an independent map prototype. The final implementation adds the ground/airborne transition, aircraft selection, integrated route and cockpit maps, weather, and distinct crash/completion scenes. The fullscreen implementation now uses the native universe display mode. Shared code is synchronized across branches; the renderer is isolated behind the terrain interface.
 
-## Changes from the proposal
+## Changes from the proposal and limitations
 
-- The interactive parts use a mixture of Advanced Student and Intermediate Student with Lambda. Advanced Student supports the sequencing needed by the fullscreen GUI and crash transition. The Advanced Student terrain modules use Racket libraries to download elevation tiles, build meshes, and draw the windshield scenery.
-- The proposed `WorldState` became a choice of menu, flight, crash, or completion state. Each has different data to keep, such as route choices in the menu, the aircraft and weather in flight, and a frozen cockpit image during a crash. The local position stores east and north in metres with heading in degrees. Throttle uses integer percentages to match the display and the five-point keyboard steps.
-- Flying uses keyboard controls. Banking changes heading through the lift model, and mouse input is used for the route picker. Cockpit dragging and pause/resume were left out of the implemented control scheme.
-- The map uses live raster tiles with our own projection and marker placement. This gives the menu and cockpit a shared coordinate system and keeps the cockpit map inside the same image as the instruments, without a separate `map-widget` component. The arrival point stays in the flight state, but the cockpit map shows only the aircraft and the simulation has no arrival confirmation.
-- The flight model includes a stall effect and a flat-ground landing rule. Terrain heights are used for scenery. The simulation handles touchdown at zero altitude and plays the bundled sound when the touchdown is unsafe. Stall alerts and terrain warnings were left out.
+The proposed `WorldState` became `SimulatorWorld`, a choice between `Menu` and `FlightScene` (live `FlightView`, `Crash` or `Completion`). The project uses Advanced Student and Intermediate Student with Lambda, Sludges signatures and Racket library functions for GUI, image handling and asynchronous operations. The physics uses a simplified aerodynamic model with constant air density and a stall effect; it is not certified flight-training software. Mouse input selects route endpoints, rather than manipulating cockpit controls. Pause/resume, fuel management and terrain collision are not implemented. The local coordinate conversion is an approximation best suited to short routes. Water boundaries are generalized and regional, not worldwide; terrain can be flown through because scenery does not participate in collision detection.
 
-## AI assistance
+## Tests
 
-OpenAI Codex assisted with implementing and debugging takeoff and fullscreen behavior and drafted the milestone README. It also inspected the current source, ran the documented checks, and drafted this README and both final guides.
+Run `source/test.rkt` in DrRacket, or from the project root:
+
+```sh
+raco test source/test.rkt
+```
+
+This snapshot contains 412 source-level check declarations, covering the aircraft model, physics, controls, instruments, independent map selection, geographic arrival and touchdown transitions as well as the camera, clipping, batching, and terrain/water geometry. These are declarations, not a new executed test count. An earlier documented experimental run passed 321 of 322 checks; a cruise check for the test aircraft reported `+nan.0` airspeed. The current revision has not been runtime-verified in the documentation preparation environment. Live network availability, audio playback and full interactive behavior should also be checked manually before submission.
+
+## Attribution and AI assistance
+
+Map imagery: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Elevation: Mapzen / AWS. Lake data: GSHHG/GSHHS; see [terrain data notices](resources/terrain/NOTICE.md) and accompanying licenses.
+
+OpenAI Codex assisted with implementation and debugging, including takeoff and fullscreen behavior, and drafting project documentation. ChatGPT assisted with later refactoring, branch synchronization, mapping integration, renderer development and documentation. The final team remains responsible for reviewing and validating the code.

@@ -1,48 +1,99 @@
 # User guide
 
-**Instrument-Based Interactive Flight Simulator**
+**Instrument-Based Interactive Flight Simulator**  
+Experimental branch — geographic 3D scenery
 
 Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini
 
-The simulator lets you take off, fly, and land from a fullscreen cockpit. You can choose an aircraft, set a departure on the map, and see how throttle, pitch, and bank change your flight. Each aircraft uses the same simplified physics with different aircraft parameters.
+The simulator lets you select an aircraft and route, take off, fly using the instruments, and land at the destination. Both branches behave the same in flight; this version additionally displays geographic 3D terrain and regional lakes.
 
-## Run the simulator
+## 1. Run the simulator
 
-1. Use the full desktop installation of Racket 9.3, which includes DrRacket. Extract the project archive and keep `source/` and `resources/` together.
-2. If `sludges` is missing, install it from a terminal with `raco pkg install --auto sludges`. Use the `raco` that comes with the same Racket installation as DrRacket.
-3. Open `source/launcher.rkt` in DrRacket and click **Run**. The file already records its language level.
+1. Install the full desktop version of Racket 9.3 with DrRacket. Extract the archive and keep `source/` and `resources/` together.
+2. If Sludges is not installed, run `raco pkg install --auto sludges` in a terminal using the `raco` from your Racket installation.
+3. Open `source/launcher.rkt` in DrRacket and press **Run**. The language level is already recorded in the file.
 
-From the project folder, `racket source/launcher.rkt` also launches the simulator in a desktop session. The maps and terrain use an internet connection. You can start a flight while the tiles are still loading.
+You can also run `racket source/launcher.rkt` from the project root in a desktop session. The program opens fullscreen. Map tiles and terrain elevations require an internet connection, but you can start a flight without waiting for them to finish loading.
 
-## Choose a route and aircraft
+## 2. Choose your route and aircraft
 
-The **Departure** map is on the left and the **Arrival** map is on the right. The arrow keys move both maps one tile at a time. Press **+** or **−** (the hyphen key) to zoom. Once the current tile is visible, click the corresponding panel to set a point. Both points start near Bologna, Italy, so you can also fly without making a selection. The arrival point is stored for the flight. There is no arrival message or completion check.
+The left map selects **Departure**, and the right map selects **Arrival**. Each has its own center and zoom. An asterisk marks the active map, which receives keyboard navigation. Clicking a loaded panel sets its endpoint, whether or not it is the active map. Both endpoints initially point near Bologna, Italy; both maps start at zoom 12.
 
-Press the number beside an aircraft to start. For a first flight, choose **4** for the Cessna 172 Skyhawk. **1–8** are aircraft based on real models, and **9** selects the test plane.
-
-## Fly
-
-| Key | Effect |
+| Menu input | Effect |
 | --- | --- |
-| **W** / **S** | Raise or lower throttle by five percentage points. |
-| **Up** / **Down** | Raise or lower the nose by one degree. |
-| **Left** / **Right** | Bank the aircraft by two degrees. The wheels hold the wings level on the ground. |
-| **Space** | Reset pitch and bank to zero. Throttle stays at its current setting. |
-| **V** | Toggle the windshield wiper. |
-| **Esc** | Return to the aircraft menu from flight or after a crash. Press again in the menu to quit. |
+| C | Switch the active map. |
+| Arrow keys | Pan the active map by one tile. |
+| + / - | Zoom the active map in or out, preserving its geographic center. |
+| Click a loaded map | Set its departure or arrival point. |
+| 1–9 | Start the selected aircraft. |
+| Esc | Close the simulator. |
 
-You start parked with zero throttle. Press **W** repeatedly to build power. As the airspeed rises, tap **Up** several times to raise the nose gradually. Watch the altimeter and vertical speed indicator. A positive altitude means you have lifted off. Once airborne, use small pitch changes to control the climb and a gentle bank to change heading. To end a turn, bring the wings level. Pitch and bank settings persist when you release the keys.
+The maps download independently. If the active panel is still loading, wait for its image before panning or zooming that panel. Switching to the other map remains possible. Navigation does not change previously selected endpoints; click the new location to select it. For a first flight, choose nearby departure and arrival points, preferably a few kilometres apart, and select **4**, the Cessna 172.
 
-The airspeed indicator reads in knots, the altimeter in feet, and the vertical speed indicator in feet per minute. The compass shows heading in degrees, and the artificial horizon shows pitch and bank. The marker on the cockpit map shows the aircraft's position and direction. The tile covers a wider area as you climb.
+| Number | Aircraft |
+| --- | --- |
+| 1 | B-2 Spirit |
+| 2 | Boeing 737 |
+| 3 | Spitfire |
+| 4 | Cessna 172 |
+| 5 | Quicksilver MX |
+| 6 | Piper Cub |
+| 7 | SR-71 Blackbird |
+| 8 | Bell X-2 |
+| 9 | Experimental test plane |
 
-Weather is chosen at the start of each flight. Use **V** to clear the windshield in rain. Terrain elevation appears through the windshield as tiles load. If the map or terrain stays blank, check your connection or try again later. You can still fly using the instruments.
+## 3. Fly the aircraft
 
-## Land and take off again
+| Flight input | Effect |
+| --- | --- |
+| W / S | Increase or decrease throttle by five percentage points (0–100%). |
+| Up / Down | Increase or decrease pitch by one degree. |
+| Left / Right | Bank left or right by two degrees; ground roll keeps wings level. |
+| Space | Reset pitch and bank to zero without changing throttle. |
+| V | Toggle the windshield wiper. |
+| Esc | Return to a fresh aircraft menu from flight, crash or completion. |
 
-1. Reduce throttle with **S** and lower the nose a little with **Down** to begin descending.
-2. As the altimeter approaches zero, raise the nose gently with **Up** to reduce the descent rate. Aim for the vertical speed indicator to be near zero at touchdown.
-3. When you reach zero altitude, a descent of **5 m/s or less** (about **984 ft/min down**) returns the aircraft to the ground roll. Pitch, bank, and vertical speed reset to zero. You can keep rolling or build power for another takeoff.
+You begin parked with zero throttle. Press W repeatedly to build power and airspeed, then tap Up to raise the nose gradually. The aircraft lifts off when the ground-step conditions permit positive altitude. Use small pitch adjustments to climb or descend, and bank gently to turn. To finish a turn, bring the wings level. Pitch, bank and throttle settings persist after releasing the keys.
 
-Touchdown is judged by vertical speed (−5 to 0 m/s), pitch (−10° to 15°), and bank (±15°). The simulator uses flat ground at zero altitude. Safe touchdown starts the completion animation; unsafe touchdown starts the crash animation.
+### Read the cockpit
 
-The hills you see through the windshield are scenery. Touchdown uses the same flat ground everywhere. After a crash, press **Esc** to return to the aircraft menu.
+| Instrument | Reading |
+| --- | --- |
+| Airspeed indicator | Knots (kt). |
+| Altimeter | Feet above the simulation's departure datum. |
+| Vertical speed indicator | Feet per minute (ft/min); positive is climb, negative is descent. |
+| Compass | Heading in degrees; north is 0°, east is 90°. |
+| Artificial horizon | Pitch and bank relative to level flight. |
+| Throttle / yoke | Current throttle setting and roll indication. |
+| Map | Current geographic position and heading; zoom generally decreases as altitude increases. |
+
+The cockpit map shows the aircraft, not a dedicated destination waypoint or distance-to-go display. Use the route you selected and the compass/map to navigate. Clouds animate in flight. Weather is selected at the beginning; toggle the wiper in rain.
+
+The 3D scenery loads progressively. Hills and regional Alpine lakes are visual aids only; they do not affect the aircraft or collide with it. The lake mask is incomplete outside its bundled region. See [renderer-docs.md](../renderer-docs.md) for technical details.
+
+## 4. Land and complete the route
+
+1. Reduce throttle with S and lower the nose gently to descend.
+2. As the altimeter approaches zero, level the wings and raise the nose gently to reduce descent rate. Aim for a small negative vertical speed at ground contact.
+3. A safe touchdown within 500 metres of the selected arrival point completes the route and starts fireworks and music. A safe touchdown elsewhere returns the aircraft to ground roll, allowing another takeoff. An unsafe touchdown starts the crash animation and sound.
+
+| Safe touchdown criterion | Required value |
+| --- | --- |
+| Vertical speed | −5 to 0 m/s (approximately −984 to 0 ft/min). |
+| Pitch | −10° to +15°. |
+| Bank | Within ±15°. |
+
+All three conditions must be satisfied. On a safe landing, altitude, vertical speed, pitch and bank are reset to zero; the aircraft retains its horizontal motion. Passing over the arrival without landing does not finish the route. The ground is always the zero-altitude plane, not a model of actual airport elevation or runway geometry.
+
+Press Esc after a crash or completion to select a new flight. Press Esc in the menu to quit.
+
+## 5. Troubleshooting
+
+- If Sludges is missing, install it as described above and reopen DrRacket.
+- If artwork or audio is missing, check that the extracted `resources/` folder remains beside `source/`.
+- If a map is blank, allow its request to finish and check the connection. Pan or zoom to request a different tile if a tile fails. Terrain appears only after the departure elevation is available; surrounding tiles appear as they load. The simulator can still fly using its instruments.
+- If the experimental test plane behaves unexpectedly, use one of the other eight aircraft. It deliberately uses extreme parameters and has a previously documented numerical-instability issue.
+
+This is an educational simulator with simplified physics, not a real-world navigation or pilot-training tool.
+
+[Return to the README](../README.md)
