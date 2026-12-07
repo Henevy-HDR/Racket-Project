@@ -4,7 +4,7 @@
 ; Filename: main.rkt
 ; Date: 23.11.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-; Purpose: Coordinates flight physics, cockpit controls, and the crash transition.
+; Purpose: Coordinates flight physics, cockpit controls, and touchdown scenes.
 
 (require sludges)
 (require racket/promise)
@@ -15,9 +15,11 @@
 (require "controls.rkt")
 (require "crash.rkt")
 (require "crash-audio.rkt")
+(require "completion.rkt")
 (require "mapping.rkt")
 (require "cloud_animations.rkt")
 (require "windshield_rain.rkt")
+(require "terrain.rkt")
 
 ;; A TileRequest stores the tile URL, the download promise, and a result box.
 ;; The box starts at #false and receives the tile image from the worker.
@@ -35,8 +37,8 @@
 ;; A FlightScene is one of:
 ;; - FlightView, on the ground or in the air
 ;; - Crash, after an unsafe touchdown
-;; Scene handlers use crash? to select the behavior for each case.
-(define-type FlightScene (mixed FlightView Crash))
+;; - Completion, after a successful touchdown
+(define-type FlightScene (mixed FlightView Crash Completion))
 
 ;; INITIAL CONDITIONS
 ;; Position heading must agree with the aircraft heading.
@@ -85,10 +87,17 @@
                     (flight-view-departure flight) (flight-view-arrival flight)
                     clouds glass))
 
+(: signed-angle (Number -> Number))
+;; Controls allow full rotations. Express the attitude in [-180, 180).
+(define (signed-angle angle)
+  (- angle (* 360 (floor (/ (+ angle 180) 360)))))
+
 (: safe-touchdown? (Aircraft -> Boolean))
-;; A landing is safe if the descent is sufficiently gentle.
+;; A safe landing needs a gentle descent and an approximately level attitude.
 (define (safe-touchdown? plane)
-  (<= -5 (aircraft-vspeed plane) 0))
+  (and (<= -5 (aircraft-vspeed plane) 0)
+       (<= -10 (signed-angle (aircraft-pitch plane)) 15)
+       (<= (abs (signed-angle (aircraft-roll plane))) 15)))
 
 (: advance-flight (FlightView -> FlightView))
 ;; Advances flight physics and handles successful landings.
@@ -174,11 +183,14 @@
 (: draw-flight (FlightView -> Image))
 ;; Draws the windshield, map and aircraft instruments in the current viewport.
 (define (draw-flight flight)
-  (render-cockpit-over-to-fit
-   (flight-view-aircraft flight)
-   (flight-view-width flight) (flight-view-height flight)
-   (flight-view-map-image flight)
-   (render-windshield (flight-view-clouds flight) (flight-view-glass flight))))
+  (local [(define departure (flight-view-departure flight))
+          (define plane (flight-view-aircraft flight))]
+    (render-scenery-credit
+     (render-cockpit-over-to-fit
+      plane (flight-view-width flight) (flight-view-height flight)
+      (flight-view-map-image flight)
+      (render-windshield plane departure (flight-view-clouds flight) (flight-view-glass flight)))
+     departure)))
 
 (: flight-ended? (FlightView -> Boolean))
 ;; Detects ground contact that did not transition to a ground roll.
@@ -186,33 +198,62 @@
   (and (not (flight-view-grounded? flight))
        (ground-reached? (flight-view-aircraft flight))))
 
+(define ARRIVAL-RADIUS 500) ; metres from the selected arrival point
+
+(: at-destination? (FlightView -> Boolean))
+;; Aircraft positions are local metres from departure; convert to longitude
+;; and latitude before comparing them with the geographic destination.
+(define (at-destination? flight)
+  (has_aircraft_arrived?
+   (distance->degree-coord (aircraft-position (flight-view-aircraft flight))
+                           (flight-view-departure flight))
+   (flight-view-arrival flight) ARRIVAL-RADIUS))
+
+(: completed-landing? (FlightView FlightView -> Boolean))
+;; Only the transition from air to a safe ground roll can complete the route.
+;; Passing overhead or parking within the radius cannot trigger completion.
+(define (completed-landing? previous next)
+  (and (not (flight-view-grounded? previous))
+       (flight-view-grounded? next)
+       (at-destination? next)))
+
 (: advance-flight-scene (FlightScene -> FlightScene))
-;; Steps the flight or crash animation. A crash freezes the last
-;; airborne view and starts the sound once, on the transition.
+;; Advances flight or one of the touchdown animations. Sound starts only when
+;; an airborne flight first changes to a crash or completion scene.
 (define (advance-flight-scene scene)
-  (if (crash? scene)
-      (advance-crash scene (current-milliseconds))
-      (local [(define next (advance-flight scene))]
-        (if (flight-ended? next)
-            (local [(define impact (make-crash (flight-view-aircraft next) (draw-flight scene)
-                                             (current-milliseconds) 0))]
-              (begin (play-crash-sound) impact))
-            (update-flight-map next)))))
+  (cond
+    [(crash? scene) (advance-crash scene (current-milliseconds))]
+    [(completion? scene) (advance-completion scene (current-milliseconds))]
+    [else
+     (local [(define next (advance-flight scene))]
+       (cond [(flight-ended? next)
+              (local [(define impact (make-crash (flight-view-aircraft next) (draw-flight scene)
+                                                  (current-milliseconds) 0))]
+                (begin (play-crash-sound) impact))]
+             [(completed-landing? scene next)
+              (start-completion (flight-view-aircraft next) (draw-flight next))]
+             [else (begin
+               (update-terrain! (flight-view-aircraft next) (flight-view-departure next))
+               (update-flight-map next))]))]))
 
 (: control-flight-scene (FlightScene KeyEvent -> FlightScene))
-;; Applies flight controls during the takeoff roll and in the air.
+;; Applies flight controls only to a live flight.
 (define (control-flight-scene scene key)
-  (if (crash? scene) scene (control-flight scene key)))
+  (if (flight-view? scene) (control-flight scene key) scene))
 
 (: draw-flight-scene (FlightScene -> Image))
-;; Draws the cockpit or the current frame of the crash sequence.
+;; Draws the live cockpit, crash, or landing celebration.
 (define (draw-flight-scene scene)
-  (if (crash? scene) (draw-crash scene) (draw-flight scene)))
+  (cond [(crash? scene) (draw-crash scene)]
+        [(completion? scene) (draw-completion scene)]
+        [else (draw-flight scene)]))
 
 (: flight-scene-aircraft (FlightScene -> Aircraft))
 ;; Returns the live aircraft or its final state at ground contact.
 (define (flight-scene-aircraft scene)
-  (if (crash? scene) (crash-aircraft scene) (flight-view-aircraft scene)))
+  (cond [(crash? scene) (crash-aircraft scene)]
+        [(completion? scene) (completion-aircraft scene)]
+        [else (flight-view-aircraft scene)]))
 
 (provide INITIAL-CONDITION DT)
 (provide update-world ground-reached?)

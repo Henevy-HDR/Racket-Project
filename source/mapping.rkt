@@ -41,24 +41,32 @@
 (define (distance->degree-coord posn initial-degree-posn)
   (make-degree-coordinate
    (+ (degree-coordinate-x initial-degree-posn)
-                          (/ (Position-x posn) 111320))
+      (/ (Position-x posn)
+         (* 111320 (cos (degrees->radians
+                         (max -85.051128 (min 85.051128
+                                              (degree-coordinate-y initial-degree-posn))))))))
    (+ (degree-coordinate-y initial-degree-posn)
                           (/ (Position-y posn) 111320))
                           ))
 
 
-(: coordinates->tile-columns (DegreeCoordinate Number -> Posn))
-; Projects longitude and latitude to integer Web Mercator tile coordinates.
-
-(define (coordinates->tile-columns coordinates zoom)
+(: coordinates->tile-columns-raw (DegreeCoordinate Number -> Posn))
+;; Web Mercator tile coordinates, including the fractional position in the tile.
+;; Longitude wraps at the date line; latitude is limited to the Mercator map.
+(define (coordinates->tile-columns-raw coordinates zoom)
   (local [(define n (expt 2 zoom))
           (define longitude (degree-coordinate-x coordinates))
           (define latitude (degree-coordinate-y coordinates))
-          ;; Web Mercator wraps longitude and ends short of the poles.
           (define x (- longitude (* 360 (floor (/ (+ longitude 180) 360)))))
           (define y (degrees->radians (max -85.051128 (min 85.051128 latitude))))]
-    (make-posn (exact-floor (* n (/ (+ x 180) 360)))
-               (exact-floor (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi)))))))
+    (make-posn (* n (/ (+ x 180) 360))
+               (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi))))))
+
+(: coordinates->tile-columns (DegreeCoordinate Number -> Posn))
+;; The integer parts identify the tile to download.
+(define (coordinates->tile-columns coordinates zoom)
+  (local [(define raw (coordinates->tile-columns-raw coordinates zoom))]
+    (make-posn (exact-floor (posn-x raw)) (exact-floor (posn-y raw)))))
 
 (: get-url (Posn Number -> String))
 ; interpretation: constructs the URL address of 
@@ -89,17 +97,13 @@
 
 ;; add interpolation for the plane
 (: get-tile-pixel-remainder (DegreeCoordinate Number -> Posn))
-;; Returns the pixel offset within the 256-pixel tile.
+;; The fractional parts of the same projection give the marker's pixel offset.
 (define (get-tile-pixel-remainder coordinates zoom)
-  (local [(define n (expt 2 zoom))
-          (define longitude (degree-coordinate-x coordinates))
-          (define latitude (degree-coordinate-y coordinates))
-          (define x (- longitude (* 360 (floor (/ (+ longitude 180) 360)))))
-          (define y (degrees->radians (max -85.051128 (min 85.051128 latitude))))
-          (define tile-x (* n (/ (+ x 180) 360)))
-          (define tile-y (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi))))]
-    (make-posn (* 256 (- tile-x (floor tile-x)))
-               (* 256 (- tile-y (floor tile-y))))))
+  (local [(define raw (coordinates->tile-columns-raw coordinates zoom))
+          (define x (posn-x raw))
+          (define y (posn-y raw))]
+    (make-posn (* 256 (- x (floor x)))
+               (* 256 (- y (floor y))))))
 
 (: add_marker_to_map (DegreeCoordinate Number Number Image -> Image))
 ; add rotated airplane-marker to the map
@@ -108,6 +112,29 @@
                (posn-x (get-tile-pixel-remainder coordinates zoom))
                (posn-y (get-tile-pixel-remainder coordinates zoom)) img))
 
+
+(define EARTH-RADIUS 6371000) ; mean Earth radius in metres
+
+(: distance-to-point (DegreeCoordinate DegreeCoordinate -> Number))
+;; Haversine distance on a spherical Earth. Coordinates store longitude in x
+;; and latitude in y, in degrees. Convert to radians before using trig functions.
+(define (distance-to-point point1 point2)
+  (local [(define lat1 (degrees->radians (degree-coordinate-y point1)))
+          (define lat2 (degrees->radians (degree-coordinate-y point2)))
+          (define dlat (- lat2 lat1))
+          (define dlon (degrees->radians (- (degree-coordinate-x point2)
+                                           (degree-coordinate-x point1))))
+          (define a (+ (sqr (sin (/ dlat 2)))
+                       (* (cos lat1) (cos lat2) (sqr (sin (/ dlon 2))))))
+          ;; Clamp rounding errors near antipodal points before taking square roots.
+          (define h (max 0 (min 1 a)))]
+    (* 2 EARTH-RADIUS (asin (sqrt h)))))
+
+(: has_aircraft_arrived? (DegreeCoordinate DegreeCoordinate Number -> Boolean))
+;; Is the aircraft within r metres of the destination (including the boundary)?
+;; This checks position only; main.rkt also requires a safe touchdown.
+(define (has_aircraft_arrived? a b r)
+  (<= (distance-to-point a b) r))
 
 (: altitude->zoom (Number -> Integer))
 ;; Treat the single map tile as a 90-degree downward view over flat ground,
@@ -124,3 +151,5 @@
 (provide position->tile-url)
 (provide add_marker_to_map distance->degree-coord)
 (provide coordinates->tile-columns get-tile-pixel-remainder)
+
+(provide coordinates->tile-columns-raw distance-to-point has_aircraft_arrived?)

@@ -131,7 +131,17 @@
 ;; Rocket research plane.
 (define X-2
   (make-airframe "Bell X-2" 11300 66700 24.2 0.025 0.12
-                 0.085 3.3 (/ (* 22 pi) 180) 300))    
+                 0.085 3.3 (/ (* 22 pi) 180) 300))
+
+;; Test plane with impossible numbers, for testing (not a real aircraft).
+;; Top speed 100 km/s (about Mach 290): 1.2 GN of thrust, 500 times its
+;; weight. The physics starts to wobble (and crash) when speed * wing-area
+;; * lift-slope / mass gets too big, so a plane this fast must be heavy:
+;; at 250 t the wobble would only start above about 255 km/s.
+;; Like the other planes, it cruises at half throttle (top speed / sqrt 2).
+(define TEST-PLANE
+  (make-airframe "Test" 2500 2225000 20 0.010 0.22
+                 0.00004 2.4 (/ (* 45 pi) 180) 70711))
 
 
 ; MODULE EXPORTS
@@ -149,7 +159,7 @@
 (provide airframe-zero-aoa-lift airframe-lift-slope)
 (provide airframe-critical-aoa airframe-cruise-speed)
 (provide B2-SPIRIT BOEING-737 SPITFIRE CESSNA-172)
-(provide QUICKSILVER-MX PIPER-CUB SR-71 X-2)
+(provide QUICKSILVER-MX PIPER-CUB SR-71 X-2 TEST-PLANE)
 (provide DegreeCoordinate
          make-degree-coordinate
          degree-coordinate?
