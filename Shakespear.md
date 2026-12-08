@@ -1,6 +1,6 @@
 # Shakespeare
 
-Developer guide · Main branch — standard 2D windshield
+Developer guide  Main branch — standard 2D windshield
 
 This guide follows the simulator from the launcher to the cockpit and the two landing outcomes. Each section explains one source file and the functions that connect it to the rest of the program. Read it alongside the [user guide](docs/Felix_Lorenzo_PF1_User.md).
 
