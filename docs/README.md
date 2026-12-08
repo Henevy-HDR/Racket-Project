@@ -1,28 +1,30 @@
-# How to Display a Map
-Use (display_map (make-Position DELTA_X DELTA_Y DELTA_Z) INITIAL_COORDINATE altitude heading)
-with to 
+# Instrument-Based Interactive Flight Simulator
 
-# MILESTONE
+**Group members:** Leonida Ilijoska, Lorenzo Felix, and Edoardo Fiorini
 
-**Instrument-Based Interactive Flight Simulator**
+The [user guide](Felix_Lorenzo_PF1_User.md) covers setup, flight controls, and landing.
 
-Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini, as of the 25 November 2026
+## Milestone (25 November 2026)
 
-- Implemented simplified flight physics for thrust, drag, lift, gravity, and stall. Each step updates the aircraft’s position, altitude, airspeed, vertical speed, and heading.
-- Connected the physics, keyboard controls, and cockpit in `source/main.rkt`. The simulation starts in flight from an editable initial condition and stops updating at or below zero altitude. Run `source/main.rkt` in DrRacket to start it.
-- Added keyboard controls for the first interactive version. Up and Down change pitch, Left and Right change roll, W and S change throttle, and Space levels the aircraft. Banking changes heading through the flight model. Mouse controls and pause and resume are still pending.
-- Built the cockpit with an altimeter, airspeed indicator, compass, artificial horizon, vertical speed indicator, and throttle display. The yoke rotates with the aircraft’s roll. The physics uses metric units and the instruments display feet, knots, and feet per minute.
-- Revised the data model from the proposal. The local position stores east and north coordinates plus heading so navigation can use the direction of travel. Throttle uses an integer percentage to match the cockpit display and keyboard increments. The `big-bang` loop uses `Aircraft` as its state for this milestone, since the cockpit and physics only need the aircraft’s current values. Destination and flight status are planned for navigation integration.
-- Started a separate OpenStreetMap tile prototype that converts geographic coordinates and zoom to tile indices. The moving map, aircraft marker, and destination selection and arrival checks are pending. The tile prototype currently has a position accessor error.
-- Added design-recipe examples and tests for flight physics, controls, and cockpit rendering. The flight-physics suite passed all 94 checks. The control-limit test expectations still reflect the earlier pitch and roll limits. Cockpit and keyboard tests could not run in the command-line environment because Racket’s GUI failed to initialize.
+- Implemented a simplified flight model for thrust, drag, lift, gravity, and stall. The first interactive version started in the air and stopped updating at ground level.
+- Built a keyboard-controlled cockpit with an altimeter, airspeed indicator, compass, artificial horizon, vertical speed indicator, and throttle display. The yoke rotates with the aircraft's roll. The physics uses metric units, and the cockpit displays feet, knots, and feet per minute.
+- Stored heading with the local east and north coordinates for navigation. Used an integer percentage for throttle so the keyboard increments and cockpit display use the same scale.
+- Started an OpenStreetMap tile prototype and added design-recipe examples and tests. The milestone physics suite passed 94 checks. The tile prototype had an unresolved position accessor error, and GUI-dependent checks were blocked in the command-line environment used at the time.
 
-# AFTER MILESTONE
+## Changes since the milestone
 
-- Added plane types (not in the proposal). A new `Airframe` struct in `source/model.rkt` holds the numbers that differ between planes: mass, maximum thrust, wing area, drag and lift coefficients, stall angle, and cruise speed. There are eight real aircraft: Northrop B-2 Spirit, Boeing 737-800, Supermarine Spitfire Mk IX, Cessna 172 Skyhawk, Quicksilver MX Sprint (ultralight), Piper J-3 Cub (steel-tube and fabric), Lockheed SR-71 Blackbird, and Bell X-2. Mass, wing area and thrust come from published figures; propeller thrust is estimated from engine power. Induced drag and lift slope are derived from each wing's aspect ratio, so long thin wings (737) behave differently from short delta wings (SR-71). The lift at zero angle of attack is set so each plane flies level at its own cruise speed. Why: the proposal used a single plane, and different planes make the simulator more interesting while reusing the same physics.
-- Changed the physics so that every function that used a plane constant now takes an `Airframe` as an argument, including `step-aircraft`. Gravity and air density stay as constants because they describe the environment, not the plane. We chose passing the plane over using `set!` on a "current plane" variable. That keeps the physics free of side effects and easy to test, which follows the course guideline to avoid `set!` unless it clearly improves the program.
-- Run `source/launcher.rkt` in DrRacket and press a number to choose an aircraft. The cockpit opens with the aircraft at rest on the ground. Use W to build throttle and Up to raise the nose. The aircraft lifts off when the flight physics produces positive altitude.
-- Added tests for every plane type: each one holds roughly level flight at its own cruise speed, keeps the physical invariants, and behaves differently from the others (for example, the light plane climbs if it is flown at airliner speed).
+- Added a fullscreen launcher with eight selectable aircraft: Northrop B-2 Spirit, Boeing 737-800, Supermarine Spitfire Mk IX, Cessna 172 Skyhawk, Quicksilver MX Sprint, Piper J-3 Cub, Lockheed SR-71 Blackbird, and Bell X-2. The proposal used one aircraft. Each preset now supplies its own mass, thrust, wing area, and aerodynamic coefficients through an `Airframe` value, so all eight aircraft can use the same flight model.
+- Added takeoff and landing on flat ground. At zero altitude, a vertical speed between −5 and 0 m/s returns the aircraft to the ground roll and levels its pitch and bank. The aircraft can take off again. An unsafe touchdown triggers the crash animation, sound, and game-over screen.
+- Integrated the OpenStreetMap prototype into the launcher and cockpit. The menu lets the player pan and zoom the map and select departure and arrival points. The selected departure anchors the cockpit map, which follows the aircraft with a rotating marker and altitude-based zoom. The simulator stores the selected arrival as part of the route. Arrival detection remains unimplemented.
+- Added animated clouds, randomly selected clear or rainy weather, and working windshield wipers. The cockpit uses keyboard controls, with mouse input used for route selection in the launcher. The main simulator has no pause or resume controls.
+- Consolidated the automated checks in [`source/test.rkt`](../source/test.rkt) and expanded the design-recipe documentation. `raco test source/test.rkt` passed 280 of 282 checks in a macOS desktop session. Two touchdown expectations still disagree with the implemented landing rule. The route tests use locally generated tiles.
 
-Developer notes:
-1) program requires Advanced Student Language.
-2) Sometimes DrRacket has an issue with the three lines that it adds at the top to add metadata, sometimes they do appear in the files and DrRacket cant run until they are removed and re added. currently it should work. 
+## Running the final version
+
+- Install Racket and the `sludges` package (`raco pkg install sludges`). Keep the `source/` and `resources/` folders in their original locations.
+- Open [`source/launcher.rkt`](../source/launcher.rkt) in DrRacket and click **Run**. In the menu, use the arrow keys to pan and `+` or `-` to zoom. Click the two panels to choose route points and press **1–8** to choose an aircraft. Loading live tiles requires an internet connection.
+- In flight, use **W/S** for throttle, **Up/Down** for pitch, **Left/Right** for bank, **Space** to reset pitch and roll, **V** for the wipers, and **Esc** to exit. To take off, build speed with **W** and raise the nose with **Up**.
+
+## AI assistance
+
+OpenAI Codex was used to generate the airplanes silhouettes.png under resources/images/ and helped update this README and the user guide.

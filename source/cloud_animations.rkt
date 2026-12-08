@@ -410,6 +410,6 @@
          run-cloud-animation
          cloud-world?
          cloud-world-stopped
-         cloud-tick-seconds
-         cloud-animation-width
-         cloud-animation-height)
+         tick
+         canvas-width
+         canvas-height)

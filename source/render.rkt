@@ -4,8 +4,7 @@
 ; Filename: render.rkt
 ; Date: 12.11.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
-; Purpose: imports model.rkt and only contains drawing
-;          functions.
+; Purpose: Composes the cockpit and converts flight values to display units.
 
 (require 2htdp/image)
 (require sludges)
@@ -13,23 +12,18 @@
 (require "cockpit-instruments.rkt")
 (require "cloud_animations.rkt")
 (require "windshield_rain.rkt")
+(require "terrain.rkt")
 
-;; Modified state variables: none. These functions return converted values
-;; or images without changing the aircraft or advancing the simulation.
-
-;; metres-to-feet : Number -> Number
 (: metres-to-feet (Number -> Number))
 ;; Converts physics distances to the altimeter's display unit.
 (define (metres-to-feet metres)
   (* metres (/ 1250 381)))
 
-;; mps-to-knots : Number -> Number
 (: mps-to-knots (Number -> Number))
 ;; Converts airspeed in metres/second to knots.
 (define (mps-to-knots speed)
   (* speed (/ 900 463)))
 
-;; mps-to-feet-per-minute : Number -> Number
 (: mps-to-feet-per-minute (Number -> Number))
 ;; Converts vertical speed while preserving its climb/descent sign.
 (define (mps-to-feet-per-minute speed)
@@ -52,6 +46,7 @@
   (render-cockpit-over plane map-image day-canvas))
 
 (: render-cockpit-over (Aircraft Image Image -> Image))
+;; Draws the instruments from one aircraft snapshot over the supplied outside view.
 (define (render-cockpit-over plane map-image background)
   (compose-cockpit-over
    background
@@ -64,16 +59,18 @@
    (render-horizon (aircraft-pitch plane) (aircraft-roll plane))
    map-image))
 
-(: render-windshield (CloudWorld Windshield -> Image))
+(: render-windshield (Aircraft DegreeCoordinate CloudWorld Windshield -> Image))
 ;; Draws the outside scene and the effects on the glass in cockpit coordinates.
-(define (render-windshield clouds glass)
+(define (render-windshield plane departure clouds glass)
   (local [(define strength (windshield-strength glass))
           (define sky (if (zero? strength) day-canvas cloudy-day))
-          (define outside (overlay (draw-cloud-layer clouds) sky))]
+          (define outside
+            (render-terrain plane departure (overlay (draw-cloud-layer clouds) sky)))]
     (overlay (draw-windshield-water glass)
              (draw-air-streaks (* 22 strength) (windshield-frame glass) outside))))
 
 (: render-cockpit-to-fit (Aircraft Integer Integer Image -> Image))
+;; Fits a clear-day cockpit into the given width and height in pixels.
 (define (render-cockpit-to-fit plane width height map-image)
   (render-cockpit-over-to-fit plane width height map-image day-canvas))
 
@@ -86,7 +83,20 @@
     (place-image (scale size cockpit) (/ width 2) (/ height 2)
                  (rectangle width height "solid" (make-color 17 21 25)))))
 
-;; These functions are non-recursive; no termination arguments are needed.
+(: render-scenery-credit (Image DegreeCoordinate -> Image))
+;; Adds the scenery credit when terrain is available; otherwise returns the cockpit unchanged.
+(define (render-scenery-credit cockpit departure)
+  (if (terrain-ready? departure)
+      (local [(define credit
+                (text "© OpenStreetMap contributors Elevation: Mapzen / AWS" 12 "white"))
+              (define badge
+                (overlay credit (rectangle (+ 14 (image-width credit)) 21 "solid"
+                                           (make-color 17 21 25 230))))]
+        (place-image/align badge (image-width cockpit) (image-height cockpit)
+                           "right" "bottom" cockpit))
+      cockpit)
+      )
 
 (provide render-cockpit render-cockpit-to-fit render-cockpit-over-to-fit render-windshield
-         render-map map-area metres-to-feet mps-to-knots mps-to-feet-per-minute)
+         render-scenery-credit render-map map-area metres-to-feet mps-to-knots
+         mps-to-feet-per-minute)

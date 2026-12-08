@@ -54,6 +54,7 @@
 
 (: fireball (Number Number -> Image))
 ;; Draws an expanding fireball with sparks, a fading glow, and a hot core.
+;; Progress is a fraction from 0 at ignition to 1 at the end of a burst.
 (define (fireball maximum-radius progress)
   (local [(define radius (* maximum-radius (+ 0.30 (* 0.70 progress))))
           (define strength (- 1 progress))
@@ -162,6 +163,7 @@
              (paint-flames tick blasts))))
 
 (: draw-crash (Crash -> Image))
+;; Draws the impact until the cockpit has faded, then draws the game-over title.
 (define (draw-crash crash)
   (local [(define cockpit (crash-cockpit crash))
           (define tick (crash-tick crash))

@@ -12,6 +12,7 @@
 
 (: play-crash-sound (-> Boolean))
 ;; Starts the bundled crash sound asynchronously and reports whether it started.
+;; Effect: starts external audio playback; no project state variable is changed.
 (define (play-crash-sound)
   (play-sound CRASH-SOUND #true))
 

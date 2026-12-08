@@ -6,7 +6,6 @@
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: contains the aircraft's physics calculations and updates
 ;          its state based on physical forces and elapsed time.
-; TODO: validate the physics model and test its integration.
 
 (require math)
 (require sludges)
@@ -37,7 +36,6 @@ Pitch, roll, and throttle remain as supplied by the caller. Distances are
 measured in metres, speeds in m/s, throttle ranges from 0 to 100, and aircraft
 angles are expressed in degrees (converted to radians for trigonometry).
 
-This module performs ONLY physics calculations -- it should stay this way btw.
 |#
 
 
@@ -69,19 +67,11 @@ This module performs ONLY physics calculations -- it should stay this way btw.
 
 (define-type Airspeed (number-from 0))
 ;; An Airspeed is a non-negative Number in m/s.
+(: EXAMPLE-AIRSPEED Airspeed)
+(define EXAMPLE-AIRSPEED 140)
 
-;; MEMO:
-;; An Aircraft is a
-;; (make-aircraft Position Number Airspeed Number Number Number Number Throttle).
-;; position: local X (east) and Y (north), measured in metres.
-;; altitude: height in metres.
-;; airspeed: total air-relative speed, measured in m/s.
-;; heading: clockwise from north, in degrees [0, 360).
-;; pitch: nose angle above the horizon, in degrees.
-;; roll: right-bank angle, in degrees.
-;; vspeed: vertical velocity in m/s; positive means climbing.
-;; throttle: engine setting from 0 to 100.
-;; Airspeed must be at least the absolute value of vspeed.
+;; Aircraft and its field units are defined in model.rkt. The velocity
+;; calculations assume that airspeed is at least the magnitude of vertical speed.
 
 (define INITIAL-AIRCRAFT
   (make-aircraft (make-Position 0 0 0) 1000 140 0 0 0 0 50))
@@ -234,7 +224,8 @@ This module performs ONLY physics calculations -- it should stay this way btw.
   (...heading...floor...))
 
 (define (normalize-heading heading)
-  (- heading (* 360 (floor (/ heading 360)))))
+  (local [(define wrapped (- heading (* 360 (floor (/ heading 360)))))]
+    (if (= wrapped 360) 0 wrapped)))
 
 ; b. Velocity Calculations
 
@@ -455,24 +446,24 @@ This module performs ONLY physics calculations -- it should stay this way btw.
   )
 )
 
+(: constrain-to-ground (Aircraft -> Aircraft))
+;; Sets altitude and vertical speed to zero and keeps horizontal motion.
+(define (constrain-to-ground plane)
+  (make-aircraft (aircraft-position plane) 0
+                 (calculate-horizontal-speed (aircraft-airspeed plane) (aircraft-vspeed plane))
+                 (aircraft-heading plane) (aircraft-pitch plane) (aircraft-roll plane)
+                 0 (aircraft-throttle plane)))
+
 (: step-ground-aircraft (Airframe Aircraft Number -> Aircraft))
-;; Steps a level-wing aircraft from altitude and vertical speed zero. Keeps
-;; the airborne result if it lifts off, or keeps only its horizontal motion.
+;; Rolls on level ground until the nose is raised and the aircraft gains altitude.
 (define (step-ground-aircraft plane-type aircraft dt)
   (local [(define next (step-aircraft plane-type aircraft dt))]
-    (if (> (aircraft-altitude next) 0)
+    (if (and (< 0 (normalize-heading (aircraft-pitch aircraft)) 90)
+             (> (aircraft-altitude next) 0))
         next
-        (make-aircraft (aircraft-position next)
-                       0
-                       (calculate-horizontal-speed (aircraft-airspeed next)
-                                                   (aircraft-vspeed next))
-                       (aircraft-heading next)
-                       (aircraft-pitch next)
-                       (aircraft-roll next)
-                       0
-                       (aircraft-throttle next)))))
+        (constrain-to-ground next))))
 
 ; 6. MODULE EXPORTS
 
 (provide INITIAL-AIRCRAFT)
-(provide step-aircraft step-ground-aircraft)
+(provide step-aircraft step-ground-aircraft constrain-to-ground)
