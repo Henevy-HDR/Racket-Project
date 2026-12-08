@@ -1,7 +1,7 @@
 # User guide
 
 **Instrument-Based Interactive Flight Simulator**  
-Main branch — standard 2D windshield
+Main branch
 
 Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini
 
@@ -93,7 +93,5 @@ Press Esc after a crash or completion to select a new flight. Press Esc in the m
 - If artwork or audio is missing, check that the extracted `resources/` folder remains beside `source/`.
 - If a map is blank, allow its request to finish and check the connection. Pan or zoom to request a different tile if a tile fails. The simulator can still fly using its instruments.
 - If the experimental test plane behaves unexpectedly, use one of the other eight aircraft. It deliberately uses extreme parameters and has a previously documented numerical-instability issue.
-
-This is an educational simulator with simplified physics, not a real-world navigation or pilot-training tool.
 
 [Return to the README](../README.md)
