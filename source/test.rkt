@@ -72,6 +72,36 @@
    with-flight-state safe-touchdown? at-destination? completed-landing?))
 
 
+
+;; Additional private helpers used by the PF1 design-recipe tests.
+(require "completion.rkt")
+(require/expose "completion.rkt" (completion-tick completion-cockpit COMPLETION-END
+                                   fade make-firework draw-firework))
+(require/expose "cloud_animations.rkt" (choose-cloud-kind choose-cloud-side random-cloud-wait
+                                         random-cloud-group cloud-progress cloud-exit-progress
+                                         cloud-active? moving-cloud-image cloud-soft-image
+                                         cloud-defined-image cloud-empty-canvas draw-one-cloud))
+(require/expose "launcher-menu.rkt" (make-menu-option make-route-square make-flyby OPTION-WIDTH OPTION-HEIGHT
+                                      route-square-contains? render-option place-flyby))
+(require/expose "crash.rkt" (make-burst paint-burst))
+(require/expose "windshield_rain.rkt" (rain-size keep-trail draw-water-trail))
+(require/expose "map_point_picker.rkt" (get-tile-size tile_and_remainder->deg_coord
+                                        shift_point move-view change-editing-point))
+(require (only-in "terrain.rkt" update-terrain! render-terrain terrain-ready?))
+
+(require/expose "controls.rkt" (with-controls))
+(require/expose "cockpit-instruments.rkt" (angle-within-turn))
+(require/expose "main.rkt" (signed-angle))
+(require/expose "launcher-menu.rkt" (option-position menu-route-square render-route-tile
+                                      menu-download with-menu-map ensure-download same-map-view?
+                                      menu-foreground-at-size))
+(require/expose "windshield_rain.rkt" (rain-panel-top rain-roof-bottom bead-radius
+                                      bead-slip bead-dx bead-dy bead-alive? advance-bead
+                                      glass-bead-age wiper-x wiper-y in-wiper-sweep?
+                                      wiped-point? clear-trail wipers-moving? rain-arrivals
+                                      next-rain-beads draw-wipers rain-empty))
+(require/expose "crash.rkt" (paint-flames flame-shape))
+
 ;; PHYSICS ENGINE (physics.rkt)
 
 ;; Force calculations
@@ -1437,3 +1467,170 @@
 (check-expect (draw-flight DRY-VIEW) (render-cockpit INITIAL-CONDITION map-area))
 (check-expect (equal? (draw-flight RAINY-VIEW) (draw-flight DRY-VIEW)) #false)
 (check-expect (image-height (draw-flight (resize-flight WIPING-VIEW 1440 900))) 900)
+
+
+;; PF1 DESIGN RECIPE: DETERMINISTIC EXAMPLES AND BOUNDARY TESTS
+;; Representative data values and additional direct tests, without network,
+;; audio playback, or a new big-bang event loop.
+
+;; A MovingCloud and CloudWorld (the existing example-left-cloud and
+;; start-cloud-world are also examples of these two data types).
+(check-expect (choose-cloud-kind 0) "cloud")
+(check-expect (choose-cloud-kind 1) "defined")
+(check-expect (choose-cloud-side 0) -1)
+(check-expect (choose-cloud-side 1) 1)
+(check-expect (random-cloud-wait 45 45) 45)
+(check-expect (length (random-cloud-group 1)) 1)
+(check-expect (length (random-cloud-group 2)) 2)
+(check-expect (cloud-progress 0) 0)
+(check-expect (cloud-progress 75) 1/4)
+(check-expect (cloud-progress 150) 1)
+(check-expect (cloud-exit-progress 150) 0)
+(check-expect (cloud-exit-progress 185) 1/2)
+(check-expect (cloud-exit-progress 220) 1)
+(check-expect (cloud-active? (make-moving-cloud "cloud" -1 220)) #true)
+(check-expect (cloud-active? (make-moving-cloud "cloud" -1 221)) #false)
+(check-expect (moving-cloud-image example-left-cloud) cloud-soft-image)
+(check-expect (moving-cloud-image example-right-cloud) cloud-defined-image)
+(check-expect (draw-cloud-layer start-cloud-world) cloud-empty-canvas)
+(check-expect (image-width (draw-cloud-demo start-cloud-world)) cloud-animation-width)
+(check-expect (image-height (draw-cloud-demo start-cloud-world)) cloud-animation-height)
+(check-expect (image-width (draw-one-cloud example-left-cloud cloud-empty-canvas))
+              cloud-animation-width)
+
+;; A Completion at time 1000 ms, before any animation frames have elapsed.
+;; Its constructor, unlike start-completion, does not play audio.
+(define RECIPE-COCKPIT (rectangle 320 180 "solid" "gray"))
+(define RECIPE-COMPLETION (make-completion AIRCRAFT-LEVEL RECIPE-COCKPIT 1000 0))
+(define RECIPE-COMPLETION-LATER (advance-completion RECIPE-COMPLETION 2000))
+(define RECIPE-COMPLETION-FINAL (advance-completion RECIPE-COMPLETION 14000))
+(check-expect (completion-done? RECIPE-COMPLETION) #false)
+(check-expect (advance-completion RECIPE-COMPLETION 1000) RECIPE-COMPLETION)
+(check-expect (completion-tick RECIPE-COMPLETION-LATER) 30)
+(check-expect (advance-completion RECIPE-COMPLETION-LATER 1500) RECIPE-COMPLETION-LATER)
+(check-expect (completion-aircraft RECIPE-COMPLETION-LATER) AIRCRAFT-LEVEL)
+(check-expect (completion-cockpit RECIPE-COMPLETION-LATER) RECIPE-COCKPIT)
+(check-expect (completion-tick RECIPE-COMPLETION-FINAL) COMPLETION-END)
+(check-expect (completion-done? RECIPE-COMPLETION-FINAL) #true)
+(check-expect (image-width (draw-completion RECIPE-COMPLETION-LATER)) 320)
+(check-expect (image-height (draw-completion RECIPE-COMPLETION-LATER)) 180)
+(check-expect (fade (make-color 12 34 56) 0) (make-color 12 34 56 0))
+(check-expect (fade (make-color 12 34 56) 1) (make-color 12 34 56 255))
+;; A Firework before, during, and after its animation.
+(define RECIPE-FIREWORK (make-firework 18 1/2 1/4 100 (make-color 255 180 70) 0))
+(check-expect (draw-firework RECIPE-FIREWORK 0 1/3 RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (draw-firework RECIPE-FIREWORK 100 1/3 RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (image-width (draw-firework RECIPE-FIREWORK 18 1/3 RECIPE-COCKPIT)) 320)
+(check-expect (image-height (draw-firework RECIPE-FIREWORK 17 1/3 RECIPE-COCKPIT)) 180)
+
+;; Named representative values of the remaining internal graphical structures.
+;; Menu, MenuMapRequest, PickPoints, TileRequest, FlightView, Crash, GlassBead,
+;; Windshield, Aircraft, Airframe, Position and DegreeCoordinate already have
+;; examples in earlier sections of this suite or their implementation modules.
+(define RECIPE-MENU-OPTION (make-menu-option CESSNA-172 (square 10 "solid" "gray")))
+(define RECIPE-ROUTE-SQUARE (make-route-square 10 20 30))
+(define RECIPE-FLYBY (make-flyby (square 10 "solid" "gray") 100 0 1/2 0 #false))
+(define RECIPE-BURST (make-burst 40 1/2 1/2 100))
+(check-expect (route-square-contains? RECIPE-ROUTE-SQUARE 25 35) #true)
+(check-expect (route-square-contains? RECIPE-ROUTE-SQUARE 9 35) #false)
+(check-expect (image-width (render-option RECIPE-MENU-OPTION 0)) OPTION-WIDTH)
+(check-expect (image-height (render-option RECIPE-MENU-OPTION 0)) OPTION-HEIGHT)
+(check-expect (image-width (place-flyby RECIPE-FLYBY 20 1 RECIPE-COCKPIT)) 320)
+(check-expect (paint-burst RECIPE-BURST 0 1/3 RECIPE-COCKPIT) RECIPE-COCKPIT)
+
+;; Scalar data examples of constrained types defined by Sludges.
+(: RECIPE-DEGREE Degree)
+(define RECIPE-DEGREE 90)
+(: RECIPE-THROTTLE Throttle)
+(define RECIPE-THROTTLE 50)
+
+;; Rain helper boundaries: no random inputs or expensive image comparisons.
+(check-expect (rain-size 0) 0)
+(check-expect (rain-size 47) 0)
+(check-expect (rain-size 48) 1)
+(check-expect (rain-size 78) 2)
+(check-expect (rain-size 94) 3)
+(check-expect (keep-trail (list (make-posn 1 2) (make-posn 3 4)) 0) empty)
+(check-expect (keep-trail (list (make-posn 1 2) (make-posn 3 4)) 1)
+              (list (make-posn 1 2)))
+(check-expect (draw-water-trail empty 1 RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (draw-air-streaks 0 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
+
+;; The standard terrain compatibility module deliberately performs no I/O.
+(check-expect (terrain-ready? MAP-ORIGIN) #false)
+(check-expect (render-terrain AIRCRAFT-LEVEL MAP-ORIGIN RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (render-scenery-credit RECIPE-COCKPIT MAP-ORIGIN) RECIPE-COCKPIT)
+(check-expect (equal? (update-terrain! AIRCRAFT-LEVEL MAP-ORIGIN) (void)) #true)
+
+
+;; Direct examples of Edoardo's original map picker helpers, kept unchanged.
+(check-expect (get-tile-size (make-posn 10 266)) 256)
+(check-within (tile_and_remainder->deg_coord (make-posn 0 0) 0 1/2 1/2)
+              (make-degree-coordinate 0 0) 0.000001)
+(check-expect (shift_point MAP-ORIGIN 0 0 12 0) MAP-ORIGIN)
+(check-expect (move-view (menu-points INITIAL-MENU) 0 0 0) (menu-points INITIAL-MENU))
+(check-expect (pick-points-altering-takeoff-map?
+               (change-editing-point (menu-points INITIAL-MENU))) #false)
+(check-expect (change-editing-point (change-editing-point (menu-points INITIAL-MENU)))
+              (menu-points INITIAL-MENU))
+
+
+;; Direct examples of shared control, angle and scene-dispatch functions.
+(check-expect (with-controls AIRCRAFT-LEVEL 5 -8 80)
+              (make-aircraft POSITION-ORIGIN 1000 140 0 5 -8 0 80))
+(check-expect (handle-windshield-key dry-windshield "up") dry-windshield)
+(check-expect (windshield-wipers (handle-windshield-key dry-windshield "v")) #true)
+(check-expect (angle-within-turn 370) 10)
+(check-expect (angle-within-turn -370) -10)
+(check-expect (signed-angle 180) -180)
+(check-expect (signed-angle 350) -10)
+(check-expect (flight-scene-aircraft RECIPE-COMPLETION) AIRCRAFT-LEVEL)
+(check-expect (flight-scene-aircraft CRASH-EXAMPLE) AIRCRAFT-LEVEL)
+(check-expect (flight-scene-aircraft PARKED-VIEW) (flight-view-aircraft PARKED-VIEW))
+(check-expect (control-flight-scene RECIPE-COMPLETION "w") RECIPE-COMPLETION)
+(check-expect (advance-flight-scene RECIPE-COMPLETION-FINAL) RECIPE-COMPLETION-FINAL)
+(check-expect (image-width (draw-flight-scene RECIPE-COMPLETION)) 320)
+(check-expect (aircraft-altitude (constrain-to-ground AIRCRAFT-CLIMBING)) 0)
+(check-expect (aircraft-vspeed (constrain-to-ground AIRCRAFT-CLIMBING)) 0)
+
+;; Layout and request tests reuse completed synthetic map fixtures.
+(check-expect (option-position 0) (make-posn 1761/4 1257/4))
+(check-expect (menu-route-square INITIAL-MENU #true) (make-route-square 16 321 217))
+(check-expect (menu-route-square INITIAL-MENU #false) (make-route-square 1047 321 217))
+(check-expect (render-route-tile #false MAP-ORIGIN MAP-ORIGIN 12 100)
+              (square 100 "solid" (make-color 15 21 27)))
+(check-expect (image-width (menu-foreground-at-size 320 200 1/4)) 320)
+(check-expect (eq? (menu-download ROUTE-TEST-MENU #true) (menu-departure-download ROUTE-TEST-MENU)) #true)
+(check-expect (eq? (ensure-download ROUTE-TEST-MENU #false) (menu-arrival-download ROUTE-TEST-MENU)) #true)
+(check-expect (same-map-view? ROUTE-TEST-POINTS ROUTE-TEST-POINTS #true) #true)
+(check-expect (same-map-view? ROUTE-TEST-POINTS (menu-points ROUTE-TEST-ZOOMED) #true) #false)
+(check-expect (menu-tick (with-menu-map ROUTE-TEST-MENU ROUTE-TEST-POINTS #false #false))
+              (menu-tick ROUTE-TEST-MENU))
+
+;; Rain geometry and state transitions: stationary droplets do not drift.
+(check-expect (rain-panel-top 480) 190)
+(check-expect (rain-roof-bottom 480) 50)
+(check-within (bead-radius 0) 1.1 0.000001)
+(check-within (bead-radius 3) 4 0.000001)
+(check-expect (bead-slip bead-in-sweep) 0)
+(check-within (bead-dx bead-in-sweep) 0 0.000001)
+(check-within (bead-dy bead-in-sweep) 0 0.000001)
+(check-expect (glass-bead-age (advance-bead bead-in-sweep)) 1)
+(check-expect (bead-alive? (make-glass-bead 300 100 1 0 100 30 empty 0)) #true)
+(check-expect (bead-alive? (make-glass-bead 300 100 1 100 100 30 empty 0)) #false)
+(check-within (wiper-x 250 100 0) 350 0.000001)
+(check-within (wiper-y 100 90) 180 0.000001)
+(check-expect (in-wiper-sweep? 250 120 250 27) #true)
+(check-expect (wiped-point? 250 120 27) #true)
+(check-expect (clear-trail bead-outside-sweep 27) bead-outside-sweep)
+(check-expect (wipers-moving? dry-windshield) #false)
+(check-expect (wipers-moving? (toggle-wipers dry-windshield)) #true)
+(check-expect (rain-arrivals dry-windshield) 0)
+(check-expect (rain-arrivals (set-rain-strength dry-windshield 2)) 1)
+(check-expect (rain-arrivals (set-rain-strength dry-windshield 3)) 3)
+(check-expect (next-rain-beads dry-windshield 0) empty)
+(check-expect (draw-wipers dry-windshield RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (draw-windshield-water dry-windshield) rain-empty)
+(check-expect (draw-windshield dry-windshield) cloudy-day)
+(check-expect (paint-flames 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (first (flame-shape 10 20 1/2)) (make-posn 0 20))

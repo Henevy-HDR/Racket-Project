@@ -67,6 +67,8 @@ angles are expressed in degrees (converted to radians for trigonometry).
 
 (define-type Airspeed (number-from 0))
 ;; An Airspeed is a non-negative Number in m/s.
+(: EXAMPLE-AIRSPEED Airspeed)
+(define EXAMPLE-AIRSPEED 140)
 
 ;; Aircraft and its field units are defined in model.rkt. The velocity
 ;; calculations assume that airspeed is at least the magnitude of vertical speed.

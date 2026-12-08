@@ -210,13 +210,19 @@
 ;a kind: one of "cloud" or "defined"
 ;a side: one of -1 (left) or 1 (right)
 ;age: the number of ticks since this cloud was created
+;; A MovingCloud is (make-moving-cloud String Integer Integer).
+;; kind is "cloud" or "defined"; side is -1 or 1; age is nonnegative.
 (define-struct moving-cloud [kind side age])
+;; Example of a MovingCloud at the start of a leftward pass.
+(define EXAMPLE-MOVING-CLOUD (make-moving-cloud "cloud" -1 0))
 
 ;a cloudworld is a structure
 ;clouds: the current group (empty, one cloud or two matching clouds)
 ;wait: ticks left until a new group, counted down only when clouds is empty
 ;paused: space freezes the whole state; stopped: escape ends the demo
 ;types: (make-cloud-world (listof MovingCloud) Natural Boolean Boolean)
+;; A CloudWorld is (make-cloud-world (ListOf MovingCloud) Integer Boolean Boolean).
+;; wait is nonnegative; paused and stopped are flags.
 (define-struct cloud-world [clouds wait paused stopped])
 
 ;the first group
@@ -230,21 +236,29 @@
 
 ;types: natural -> cloudkind
 ;choice must be 0 or 1
+(: choose-cloud-kind (Integer -> String))
+;; Selects the soft or defined cloud image from choice 0 or 1.
 (define (choose-cloud-kind choice)
   (if (= choice 0) "cloud" "defined"))
 
 ;types: natural -> cloudside
+(: choose-cloud-side (Integer -> Integer))
+;; Selects left (-1) or right (1) from choice 0 or 1.
 (define (choose-cloud-side choice)
   (if (= choice 0) -1 1))
 
 ;types: natural natural -> natural
 ;random n produces an integer from 0 through n-1
 ;adding 45 changes 0..105 into 45..150, inclusive
+(: random-cloud-wait (Integer Integer -> Integer))
+;; Chooses an inclusive waiting time; minimum must not exceed maximum.
 (define (random-cloud-wait minimum maximum)
   (+ minimum (random (+ 1 (- maximum minimum)))))
 
 ;types: cloudkind natural cloudside -> (listof movingcloud)
 ;count must be 1 or 2. selecting kind before building the pair ensures that the two clouds cannot have different types
+(: make-cloud-group (String Integer Integer -> (ListOf MovingCloud)))
+;; Creates one cloud on the chosen side or two matching clouds on opposite sides.
 (define (make-cloud-group kind count side)
   (if (= count 1)
       (list (make-moving-cloud kind side 0))
@@ -253,6 +267,8 @@
 
 ;types: natural -> (listof movingcloud)
 ;count must be 1 or 2
+(: random-cloud-group (Integer -> (ListOf MovingCloud)))
+;; Chooses a cloud kind and side, then constructs the group.
 (define (random-cloud-group count)
   (make-cloud-group (choose-cloud-kind (random 2))
                     count
@@ -262,6 +278,8 @@
 
 ;; @MOTION-AND-SIZE
 ;movingcloud -> image
+(: moving-cloud-image (MovingCloud -> Image))
+;; Returns the stored image for the cloud kind.
 (define (moving-cloud-image c)
   (if (string=? (moving-cloud-kind c) "cloud")
       cloud-soft-image
@@ -270,21 +288,29 @@
 ;types: natural -> number
 ;progress increases from 0 to 1 during the first 150 ticks
 ;squaring makes the early motion slow and the later motion faster
+(: cloud-progress (Integer -> Number))
+;; Returns the normalized movement progress for a nonnegative age.
 (define (cloud-progress age)
   (sqr (min 1 (/ age cloud-grow-ticks))))
 
 ;types: natural -> number
 ;0.01 at the centre; exactly 1 at the edge and afterward
+(: cloud-scale-at (Integer -> Number))
+;; Computes the cloud scale for its age in ticks.
 (define (cloud-scale-at age)
   (+ cloud-start-scale
      (* (- 1 cloud-start-scale) (cloud-progress age))))
 
 ;types: natural -> number
 ;0 until the cloud reaches the side; then increases to 1 while leaving
+(: cloud-exit-progress (Integer -> Number))
+;; Computes the fraction of the cloud exit animation that has elapsed.
 (define (cloud-exit-progress age)
   (min 1 (max 0 (/ (- age cloud-grow-ticks) cloud-exit-ticks))))
 
 ;types: movingcloud -> number
+(: moving-cloud-x (MovingCloud -> Number))
+;; Computes the horizontal center of the moving cloud in pixels.
 (define (moving-cloud-x c)
   (+ cloud-center-x
      (* (moving-cloud-side c)
@@ -294,6 +320,8 @@
 
 ;types: movingcloud -> movingcloud
 ;make a new cloud record with the same type and side, but one tick older
+(: advance-cloud (MovingCloud -> MovingCloud))
+;; Returns the same cloud one tick older.
 (define (advance-cloud c)
   (make-moving-cloud (moving-cloud-kind c)
                      (moving-cloud-side c)
@@ -301,6 +329,8 @@
 
 ;types: movingcloud -> boolean
 ;at the last retained age the full image is already outside the canvas
+(: cloud-active? (MovingCloud -> Boolean))
+;; Reports whether the cloud has not passed its final animation tick.
 (define (cloud-active? c)
   (<= (moving-cloud-age c) cloud-end-age))
 
@@ -308,6 +338,8 @@
 
 ;; @WORLD-UPDATE
 ;types: cloudworld -> cloudworld
+(: cloud-animation-tick (CloudWorld -> CloudWorld))
+;; Advances existing clouds or counts down to the next group.
 (define (cloud-animation-tick world)
   (cond
     ;paused/stopped worlds are returned unchanged, with no random calls
@@ -334,6 +366,8 @@
                        0 #false #false)]))
 
 ;types: cloudworld keyevent -> cloudworld
+(: cloud-animation-key (CloudWorld KeyEvent -> CloudWorld))
+;; Processes the pause, reset and stop commands for the cloud demo.
 (define (cloud-animation-key world key)
   (cond
     [(key=? key " ")
@@ -350,6 +384,8 @@
 
 ;; @DRAWING
 ;types: movingcloud image -> image
+(: draw-one-cloud (MovingCloud Image -> Image))
+;; Places one scaled cloud on the supplied scene.
 (define (draw-one-cloud c scene)
   (place-image (scale (cloud-scale-at (moving-cloud-age c))
                       (moving-cloud-image c))
@@ -359,14 +395,20 @@
 
 ;types: cloudworld -> image
 ;transparent layer: place this behind your cockpit and over the sky
+(: draw-cloud-layer (CloudWorld -> Image))
+;; Draws all active clouds on a transparent canvas.
 (define (draw-cloud-layer world)
   (foldr draw-one-cloud cloud-empty-canvas (cloud-world-clouds world)))
 
 ;cloudworld -> image
+(: draw-cloud-demo (CloudWorld -> Image))
+;; Draws the cloud layer over the demo sky.
 (define (draw-cloud-demo world)
   (overlay (draw-cloud-layer world) cloud-demo-sky))
 
 ;cloudworld -> cloudworld
+(: run-cloud-animation (CloudWorld -> CloudWorld))
+;; Runs the interactive cloud demo and returns its final world.
 (define (run-cloud-animation world)
   (big-bang world
     [on-tick cloud-animation-tick cloud-tick-seconds]

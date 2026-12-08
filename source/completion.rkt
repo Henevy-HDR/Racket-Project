@@ -29,6 +29,8 @@
    [hue (predicate color?)] [phase Number]))
 
 (define GOLD (make-color 255 193 69))
+;; A named firework example; FIREWORKS below is the actual animation schedule.
+(define EXAMPLE-FIREWORK (make-firework 18 0.50 0.23 130 GOLD 0))
 (define CORAL (make-color 255 102 115))
 (define ICE (make-color 99 211 255))
 (define MINT (make-color 116 241 175))
@@ -50,6 +52,8 @@
         (make-firework 310 0.48 0.34 145 GOLD 0.12)))
 
 (: start-completion (Aircraft Image -> Completion))
+;; Creates the initial celebration scene and starts the landing music.
+;; Effect: starts asynchronous audio playback; no project state variable is mutated.
 ;; Call once on the transition from airborne flight to a successful touchdown.
 (define (start-completion landed-aircraft cockpit)
   (local [(define started-at (current-milliseconds))]
@@ -68,13 +72,18 @@
         scene)))
 
 (: completion-done? (Completion -> Boolean))
+;; Reports whether the celebration has reached its final tick.
 (define (completion-done? scene)
   (>= (completion-tick scene) COMPLETION-END))
 
 ;; Reuse the burst colour with an opacity based on rocket or spark age.
+(: fade ((predicate color?) Number -> (predicate color?)))
+;; Returns hue with the supplied opacity fraction between 0 and 1.
 (define (fade hue opacity)
   (make-color (color-red hue) (color-green hue) (color-blue hue) (round (* 255 opacity))))
 
+(: draw-rocket (Number Number Integer Number (predicate color?) Image -> Image))
+;; Draws the ascending rocket and its trail at the specified animation age.
 (define (draw-rocket x y age scale-factor hue scene)
   (local [(define remaining (/ (- age) ROCKET-TICKS))
           (define head-y (+ y (* 180 scale-factor (sqr remaining))))
@@ -84,6 +93,8 @@
                  x head-y
                  (scene+line scene x head-y x (+ head-y (* 24 scale-factor)) trail))))
 
+(: draw-spark (Integer Number Number Number Number Number Number (predicate color?) Image -> Image))
+;; Draws one fading spark and its trail on the scene.
 (define (draw-spark index x y progress radius scale-factor phase hue scene)
   (local [(define angle (+ phase (* (/ (* 2 pi) SPARK-COUNT) index)))
           (define speed (if (even? index) 1 0.62))
@@ -102,6 +113,8 @@
                              (+ y (* tail-distance (sin angle)) fall)
                              head-x head-y trail))))
 
+(: draw-firework (Firework Integer Number Image -> Image))
+;; Draws a rocket, an expanding burst, or the unchanged scene according to its age.
 (define (draw-firework burst tick scale-factor scene)
   (local [(define age (- tick (firework-start burst)))
           (define x (* (firework-x burst) (image-width scene)))

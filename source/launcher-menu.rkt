@@ -15,11 +15,13 @@
 
 ;; Integration helpers: select the fields of Edoardo's original PickPoints.
 (: pick-points-center (PickPoints Boolean -> DegreeCoordinate))
+;; Returns the geographic center of the selected departure or arrival panel.
 (define (pick-points-center points departure?)
   (if departure? (pick-points-center-takeoff-map points)
       (pick-points-center-landing-map points)))
 
 (: pick-points-zoom (PickPoints Boolean -> Integer))
+;; Returns the zoom level of the selected departure or arrival panel.
 (define (pick-points-zoom points departure?)
   (if departure? (posn-x (pick-points-takeoff-landing-zooms points))
       (posn-y (pick-points-takeoff-landing-zooms points))))
@@ -266,6 +268,7 @@
     (if (false? download) (download-map (menu-points menu) departure?) download)))
 
 (: advance-menu (Menu -> Menu))
+;; Advances the animation tick and ensures each map has a background request.
 (define (advance-menu menu)
   (make-menu (add1 (menu-tick menu)) (menu-width menu) (menu-height menu)
              (menu-size menu) (menu-foreground menu) (menu-points menu)

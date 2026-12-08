@@ -147,6 +147,8 @@
 (: update-flight-map (FlightView -> FlightView))
 ;; Requests one tile at a time. The cockpit shows a placeholder while the
 ;; current tile loads, then places the aircraft marker using its latest position.
+;; Modified state: a background worker sets the new request's image box after
+;; a successful download; no existing aircraft or FlightView is mutated.
 (define (update-flight-map flight)
   (local [(define plane (flight-view-aircraft flight))
           (define position (aircraft-position plane))

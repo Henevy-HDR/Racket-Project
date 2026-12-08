@@ -13,6 +13,7 @@
 
 (: play-completion-sound (-> Boolean))
 ;; Starts the music and reports whether playback started.
+;; Effect: starts external audio playback; no project state variable is changed.
 (define (play-completion-sound)
   (play-sound WIN-MUSIC #true))
 

@@ -53,12 +53,16 @@
 ;a glassbead is (make-glass-bead number number natural natural natural natural (listof posn) natural)
 ;x,y: head of the bead; size: 0..3; age/life/hold: animation ticks;
 ;trail: newest point first; phase: individual wobble offset.
+;; A GlassBead is (make-glass-bead Number Number Integer Integer Integer
+;; Integer (ListOf Posn) Integer). Size is 0..3; age/life/hold are nonnegative.
 (define-struct glass-bead [x y size age life hold trail phase])
 
 ;; A Windshield stores active droplets, the animation tick, rain strength,
 ;; whether the demo is paused, the wiper switch, the sweep phase, and whether
 ;; the demo has stopped. Strength is 0 for dry, and 1 through 3 for rain.
 ;; The sweep phase tracks blade movement until the blades park.
+;; A Windshield is (make-windshield (ListOf GlassBead) Integer Integer
+;; Boolean Boolean Integer Boolean); frame and phase are nonnegative.
 (define-struct windshield [beads frame strength paused wipers wiper-phase stopped])
 
 (define dry-windshield (make-windshield empty 0 0 #false #false 0 #false))
@@ -102,6 +106,9 @@
 (: new-glass-bead (Integer -> GlassBead))
 ;; Samples a position until it lands on visible glass. The build-list index is unused.
 ;; Each draw has a positive chance of landing on the glass.
+;; Probabilistic termination: with independent draws and positive success
+;; probability p, the chance of no success after n attempts is (1-p)^n,
+;; which approaches zero. There is no deterministic finite attempt bound.
 (define (new-glass-bead ignored)
   (local [(define x (+ 25 (random 910)))
           (define y (+ 8 (random 272)))]

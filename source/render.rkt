@@ -83,6 +83,8 @@
     (place-image (scale size cockpit) (/ width 2) (/ height 2)
                  (rectangle width height "solid" (make-color 17 21 25)))))
 
+(: render-scenery-credit (Image DegreeCoordinate -> Image))
+;; Adds the scenery credit when terrain is available; otherwise returns the cockpit unchanged.
 (define (render-scenery-credit cockpit departure)
   (if (terrain-ready? departure)
       (local [(define credit
