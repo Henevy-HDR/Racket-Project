@@ -79,8 +79,8 @@
                                    fade make-firework draw-firework))
 (require/expose "cloud_animations.rkt" (choose-cloud-kind choose-cloud-side random-cloud-wait
                                          random-cloud-group cloud-progress cloud-exit-progress
-                                         cloud-active? moving-cloud-image cloud-soft-image
-                                         cloud-defined-image cloud-empty-canvas draw-one-cloud))
+                                         cloud-active? moving-cloud-image cloud cloud-defined
+                                         canvas canvas-width canvas-height draw-one-cloud))
 (require/expose "launcher-menu.rkt" (make-menu-option make-route-square make-flyby OPTION-WIDTH OPTION-HEIGHT
                                       route-square-contains? render-option place-flyby))
 (require/expose "crash.rkt" (make-burst paint-burst))
@@ -851,10 +851,10 @@
 (check-expect (make-cloud-group "cloud" 1 -1)
               (list (make-moving-cloud "cloud" -1 0)))
 (check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
-(check-expect (cloud-animation-tick (make-cloud-world empty 10 #true #false))
-              (make-cloud-world empty 10 #true #false))
-(check-expect (cloud-animation-tick (make-cloud-world empty 10 #false #false))
-              (make-cloud-world empty 9 #false #false))
+(check-expect (cloud-animation-tick (cloud-animation-key (make-cloud-world empty 10) "escape"))
+              (cloud-animation-key (make-cloud-world empty 10) "escape"))
+(check-expect (cloud-animation-tick (make-cloud-world empty 10))
+              (make-cloud-world empty 9))
 (check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)
 (check-expect (cloud-world-stopped (cloud-animation-key start-cloud-world "escape")) #true)
 (check-expect (cloud-animation-key start-cloud-world "x") start-cloud-world)
@@ -1490,13 +1490,13 @@
 (check-expect (cloud-exit-progress 220) 1)
 (check-expect (cloud-active? (make-moving-cloud "cloud" -1 220)) #true)
 (check-expect (cloud-active? (make-moving-cloud "cloud" -1 221)) #false)
-(check-expect (moving-cloud-image example-left-cloud) cloud-soft-image)
-(check-expect (moving-cloud-image example-right-cloud) cloud-defined-image)
-(check-expect (draw-cloud-layer start-cloud-world) cloud-empty-canvas)
-(check-expect (image-width (draw-cloud-demo start-cloud-world)) cloud-animation-width)
-(check-expect (image-height (draw-cloud-demo start-cloud-world)) cloud-animation-height)
-(check-expect (image-width (draw-one-cloud example-left-cloud cloud-empty-canvas))
-              cloud-animation-width)
+(check-expect (moving-cloud-image example-left-cloud) cloud)
+(check-expect (moving-cloud-image example-right-cloud) cloud-defined)
+(check-expect (draw-cloud-layer start-cloud-world) canvas)
+(check-expect (image-width (draw-cloud-demo start-cloud-world)) canvas-width)
+(check-expect (image-height (draw-cloud-demo start-cloud-world)) canvas-height)
+(check-expect (image-width (draw-one-cloud example-left-cloud canvas))
+              canvas-width)
 
 ;; A Completion at time 1000 ms, before any animation frames have elapsed.
 ;; Its constructor, unlike start-completion, does not play audio.
