@@ -57,4 +57,4 @@ This snapshot contains 333 source-level check declarations, covering the aircraf
 
 Map imagery: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-OpenAI Codex assisted with implementation and debugging, including takeoff and fullscreen behavior, and drafting project documentation. ChatGPT assisted with later refactoring, branch synchronization, mapping integration, renderer development and documentation. The final team remains responsible for reviewing and validating the code.
+OpenAI Codex assisted with the generation of the silhouette.png image files. 
