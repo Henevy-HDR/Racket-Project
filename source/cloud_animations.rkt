@@ -240,6 +240,20 @@
 ;the first group
 (define start-cloud-world (make-cloud-world empty 1))
 
+;A stopped world uses a sentinel wait value so the existing world shape stays
+;compatible with the animation state.
+(define stopped-wait 'stopped)
+
+(define (cloud-world-stopped world)
+  (eq? (cloud-world-wait world) stopped-wait))
+
+(define (cloud-animation-key world key)
+  (cond
+    [(string=? key "escape")
+     (make-cloud-world (cloud-world-clouds world) stopped-wait)]
+    [(string=? key "r") start-cloud-world]
+    [else world]))
+
 
 
 ;; @RANDOM CHOICES
@@ -334,6 +348,7 @@
 ;types: cloudworld -> cloudworld
 (define (cloud-animation-tick world)
   (cond
+    [(cloud-world-stopped world) world]
     ;there are clouds, so animate
     [(not (empty? (cloud-world-clouds world)))
      (local
@@ -374,6 +389,8 @@
 (define (run-cloud-animation world)
   (big-bang world
     [on-tick cloud-animation-tick tick]
+    [on-key cloud-animation-key]
+    [stop-when cloud-world-stopped]
     [to-draw draw-cloud-demo]))
 
 
@@ -393,8 +410,8 @@
 (check-expect (make-cloud-group "cloud" 1 -1)
               (list (make-moving-cloud "cloud" -1 0)))
 (check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
-(check-expect (cloud-animation-tick (make-cloud-world empty 10))
-              (make-cloud-world empty 10 ))
+(check-expect (cloud-animation-tick (cloud-animation-key (make-cloud-world empty 10) "escape"))
+              (cloud-animation-key (make-cloud-world empty 10) "escape"))
 (check-expect (cloud-animation-tick (make-cloud-world empty 10))
               (make-cloud-world empty 9))
 (check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)

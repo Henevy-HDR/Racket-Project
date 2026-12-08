@@ -165,12 +165,6 @@
                (posn-x (get-tile-pixel-remainder coordinates zoom))
                (posn-y (get-tile-pixel-remainder coordinates zoom)) img))
 
-
-(: altitude->zoom (Number -> Integer))
-; Treat the single map tile as a 90-degree downward view over flat ground,
-; so its target width is twice the aircraft's altitude in metres.
-; At the map's starting latitude, each zoom level halves the tile width.
-
 (: distance-to-point (DegreeCoordinate DegreeCoordinate -> Number))
 ; calculates the distance in meters using Haversine formula
 (define (distance-to-point point1 point2)
@@ -193,6 +187,11 @@
 
 (define (has_aircraft_arrived? a b r)
 (not (> (- (distance-to-point a b) r) 0)))
+
+(: altitude->zoom (Number -> Integer))
+; Treat the single map tile as a 90-degree downward view over flat ground,
+; so its target width is twice the aircraft's altitude in metres.
+; At the map's starting latitude, each zoom level halves the tile width.
 
 (define (altitude->zoom altitude)
   (local [(define ground-width (* 2 (max 1 altitude)))

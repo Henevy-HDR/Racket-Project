@@ -103,4 +103,4 @@ The extended internal references supplement, rather than replace, the separate P
 
 Map imagery: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-OpenAI Codex assisted with the generation of the silhouette.png image files. 
+OpenAI Codex assisted with the generation of the silhouette.png image files, and with the removal of the background from the original logo file. 
