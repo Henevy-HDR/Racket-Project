@@ -1,6 +1,6 @@
 # Instrument-Based Interactive Flight Simulator
 
-**Programming Fundamentals 1 · Fall 2026 · Università della Svizzera italiana**
+**Programming Fundamentals 1; Fall 2026; Università della Svizzera italiana**
 
 **Group members:** Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini
 
