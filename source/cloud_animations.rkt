@@ -366,6 +366,9 @@
 (define (draw-cloud-demo world)
   (overlay (draw-cloud-layer world) day-canvas))
 
+
+
+;; @RUN
 ;run-cloud-animation
 ;cloudworld -> cloudworld
 (define (run-cloud-animation world)
