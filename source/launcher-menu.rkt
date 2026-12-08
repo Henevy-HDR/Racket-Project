@@ -13,6 +13,18 @@
 (require "mapping.rkt")
 (require "map_point_picker.rkt")
 
+;; Integration helpers: select the fields of Edoardo's original PickPoints.
+(: pick-points-center (PickPoints Boolean -> DegreeCoordinate))
+(define (pick-points-center points departure?)
+  (if departure? (pick-points-center-takeoff-map points)
+      (pick-points-center-landing-map points)))
+
+(: pick-points-zoom (PickPoints Boolean -> Integer))
+(define (pick-points-zoom points departure?)
+  (if departure? (posn-x (pick-points-takeoff-landing-zooms points))
+      (posn-y (pick-points-takeoff-landing-zooms points))))
+
+
 ;; A MenuOption pairs an airframe with its thumbnail in the selection grid.
 (define-struct menu-option ([airframe Airframe] [silhouette Image]))
 
@@ -281,7 +293,7 @@
 ;; affected panel's current request; the other panel stays available.
 (define (browse-menu-map menu key)
   (local [(define old (menu-points menu))
-          (define points (handle-key old key))
+          (define points (handle-key old (if (string=? key "C") "c" key)))
           (define departure? (pick-points-altering-takeoff-map? old))
           (define download (menu-download menu departure?))
           (define changed? (not (same-map-view? old points departure?)))]

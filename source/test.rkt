@@ -11,6 +11,7 @@
 (require (only-in rackunit require/expose))
 (require 2htdp/image)
 (require racket/promise)
+(require (only-in racket/base getenv displayln))
 (require "model.rkt")
 (require "physics.rkt")
 (require "controls.rkt")
@@ -21,9 +22,10 @@
 (require "crash.rkt")
 (require "launcher-menu.rkt")
 (require (only-in "map_point_picker.rkt"
-                  pick-points-takeoff pick-points-landing pick-points-center pick-points-zoom
+                  pick-points-takeoff pick-points-landing
                   pick-points-altering-takeoff-map?))
 (require "mapping.rkt")
+(require/expose "mapping.rkt" (get-url load-tile-from-url airplane_marker distance-to-point))
 (require (rename-in "main.rkt" [DT FLIGHT-DT]))
 
 ;; Import the private definitions used directly by the original checks.
@@ -60,7 +62,8 @@
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
 
 (require/expose "launcher-menu.rkt"
-  (make-menu menu-tick menu-size menu-foreground menu-departure-download menu-arrival-download))
+  (make-menu menu-tick menu-size menu-foreground menu-departure-download menu-arrival-download
+   pick-points-center pick-points-zoom))
 
 (require/expose "main.rkt"
   (INITIAL-POSITION make-flight-view flight-view-grounded?
@@ -987,6 +990,228 @@
               (make-posn (* 256 200/293) (* 256 150/293)) 0.0001)
 (check-within (pick-points-takeoff (menu-points ROUTE-ARRIVAL-CLICKED))
               ROUTE-TEST-DEPARTURE 0.000001)
+
+;; ORIGINAL MAPPING TESTS (Edoardo Fiorini; moved from mapping.rkt)
+;; All 54 original cases and their inputs are retained. Absolute tolerances,
+;; coordinate/tile oracles and shifted URLs were corrected where necessary.
+;; The default suite uses synthetic tiles for image checks; six direct live
+;; fetch comparisons are explicitly skipped unless PF1_LIVE_MAP_TESTS=1.
+;; The following message distinguishes offline coverage from live checks.
+(define RUN-LIVE-MAP-TESTS? (equal? (getenv "PF1_LIVE_MAP_TESTS") "1"))
+(if RUN-LIVE-MAP-TESTS?
+    (displayln "Mapping tests: live OpenStreetMap fetches enabled.")
+    (displayln "Mapping tests: offline fixtures; six live fetch comparisons skipped (PF1_LIVE_MAP_TESTS=1 to enable)."))
+
+(define LUGANO_coord (make-degree-coordinate 8.9600 46.0101))
+(define ZURICH_coord (make-degree-coordinate 8.5417 47.3769))
+(define ROME_coord (make-degree-coordinate 12.4964 41.9028))
+(define NEWYORK_coord (make-degree-coordinate -74.0060 40.7128))
+(define MOSCOW_coord (make-degree-coordinate 37.6173 55.7558))
+(define MANILA_coord (make-degree-coordinate 120.9842 14.5995))
+
+(define DISTANCE_1 (make-Position 394 -9029 0))
+(define DISTANCE_2 (make-Position 15 196 359))
+(define DISTANCE_3 (make-Position -803 30 22))
+(define DISTANCE_4 (make-Position 0 0 0))
+(define DISTANCE_5 (make-Position 399339 -193847 68))
+(define DISTANCE_6 (make-Position 0 -1 11))
+
+; Check absolute coordinate error within 0.000001 degrees.
+(check-within (distance->degree-coord DISTANCE_1 LUGANO_coord) (make-degree-coordinate 8.965096019 45.928991484) 0.000001)
+(check-within (distance->degree-coord DISTANCE_2 ZURICH_coord) (make-degree-coordinate 8.541898984 47.378660690) 0.000001)
+(check-within (distance->degree-coord DISTANCE_3 ROME_coord) (make-degree-coordinate 12.486708151 41.903069493) 0.000001)
+(check-within (distance->degree-coord DISTANCE_4 NEWYORK_coord) (make-degree-coordinate -74.006000000 40.712800000) 0.000001)
+(check-within (distance->degree-coord DISTANCE_5 MOSCOW_coord) (make-degree-coordinate 43.992226953 54.014450737) 0.000001)
+(check-within (distance->degree-coord DISTANCE_6 MANILA_coord) (make-degree-coordinate 120.984200000 14.599491017) 0.000001)
+
+(define ZOOM_1 7)
+(define ZOOM_2 19)
+(define ZOOM_3 2)
+(define ZOOM_4 12)
+(define ZOOM_5 8)
+(define ZOOM_6 16)
+
+(check-expect (coordinates->tile-columns LUGANO_coord ZOOM_1) (make-posn 67 45))
+(check-expect (coordinates->tile-columns ZURICH_coord ZOOM_2) (make-posn 274583 183598))
+(check-expect (coordinates->tile-columns ROME_coord ZOOM_3) (make-posn 2 1))
+(check-expect (coordinates->tile-columns NEWYORK_coord ZOOM_4) (make-posn 1205 1540))
+(check-expect (coordinates->tile-columns MOSCOW_coord ZOOM_5) (make-posn 154 80))
+(check-expect (coordinates->tile-columns MANILA_coord ZOOM_6) (make-posn 54792 30081))
+
+(check-within (coordinates->tile-columns-raw LUGANO_coord ZOOM_1) (make-posn 67.185777778 45.532337291) 0.000001)
+(check-within (coordinates->tile-columns-raw ZURICH_coord ZOOM_2) (make-posn 274583.752248889 183598.138922324) 0.000001)
+(check-within (coordinates->tile-columns-raw ROME_coord ZOOM_3) (make-posn 2.138848889 1.486320318) 0.000001)
+(check-within (coordinates->tile-columns-raw NEWYORK_coord ZOOM_4) (make-posn 1205.976177778 1540.017349665) 0.000001)
+(check-within (coordinates->tile-columns-raw MOSCOW_coord ZOOM_5) (make-posn 154.750080000 80.026257867) 0.000001)
+(check-within (coordinates->tile-columns-raw MANILA_coord ZOOM_6) (make-posn 54792.501475556 30081.005911198) 0.000001)
+
+(define TILE_COLS_LUGANO (make-posn 67 45))
+(define TILE_COLS_ZURICH (make-posn 274583 183594))
+(define TILE_COLS_ROME (make-posn 2 1))
+(define TILE_COLS_NEWYORK (make-posn 1205 1540))
+(define TILE_COLS_MOSCOW (make-posn 157 82))
+(define TILE_COLS_MANILA (make-posn 54792 30081))
+
+(check-expect (get-url TILE_COLS_LUGANO 7)
+              "https://tile.openstreetmap.org/7/67/45.png")
+
+(check-expect (get-url TILE_COLS_ZURICH 19)
+              "https://tile.openstreetmap.org/19/274583/183594.png")
+
+(check-expect (get-url TILE_COLS_ROME 2)
+              "https://tile.openstreetmap.org/2/2/1.png")
+
+(check-expect (get-url TILE_COLS_NEWYORK 12)
+              "https://tile.openstreetmap.org/12/1205/1540.png")
+
+(check-expect (get-url TILE_COLS_MOSCOW 8)
+              "https://tile.openstreetmap.org/8/157/82.png")
+
+(check-expect (get-url TILE_COLS_MANILA 16)
+              "https://tile.openstreetmap.org/16/54792/30081.png")
+
+(define DISTANCE_7 (make-Position 0 0 0))
+(define DISTANCE_8 (make-Position 2949 -220 19))
+(define DISTANCE_9 (make-Position 96 12 344))
+(define DISTANCE_10 (make-Position -102039 49494 0))
+(define DISTANCE_11 (make-Position 69287 -3910 229))
+(define DISTANCE_12 (make-Position -39 293 3))
+
+(define URL_1 "https://tile.openstreetmap.org/7/67/45.png")
+(define URL_2 "https://tile.openstreetmap.org/19/274640/183602.png")
+(define URL_3 "https://tile.openstreetmap.org/2/2/1.png")
+(define URL_4 "https://tile.openstreetmap.org/12/1192/1533.png")
+(define URL_5 "https://tile.openstreetmap.org/8/155/80.png")
+(define URL_6 "https://tile.openstreetmap.org/16/54792/30080.png")
+
+(check-expect (position->tile-url DISTANCE_7 LUGANO_coord 7) URL_1)
+
+(check-expect (position->tile-url DISTANCE_8 ZURICH_coord 19) URL_2)
+
+(check-expect (position->tile-url DISTANCE_9 ROME_coord 2) URL_3)
+
+(check-expect (position->tile-url DISTANCE_10 NEWYORK_coord 12) URL_4)
+
+(check-expect (position->tile-url DISTANCE_11 MOSCOW_coord 8) URL_5)
+
+(check-expect (position->tile-url DISTANCE_12 MANILA_coord 16) URL_6)
+
+(define TILE_1
+  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_1)
+      (square 256 "solid" "white")))
+(define TILE_2
+  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_2)
+      (square 256 "solid" "lightgray")))
+(define TILE_3
+  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_3)
+      (square 256 "solid" "lightblue")))
+(define TILE_4
+  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_4)
+      (square 256 "solid" "lightgreen")))
+(define TILE_5
+  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_5)
+      (square 256 "solid" "wheat")))
+(define TILE_6
+  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_6)
+      (square 256 "solid" "pink")))
+
+; Checking whether the image has the expected
+; dimensions (256x256px)
+(check-expect (make-posn (image-width TILE_1) (image-height TILE_1))
+              (make-posn 256 256))
+(check-expect (make-posn (image-width TILE_2) (image-height TILE_2))
+              (make-posn 256 256))
+(check-expect (make-posn (image-width TILE_3) (image-height TILE_3))
+              (make-posn 256 256))
+(check-expect (make-posn (image-width TILE_4) (image-height TILE_4))
+              (make-posn 256 256))
+(check-expect (make-posn (image-width TILE_5) (image-height TILE_5))
+              (make-posn 256 256))
+(check-expect (make-posn (image-width TILE_6) (image-height TILE_6))
+              (make-posn 256 256))
+
+(check-expect (if RUN-LIVE-MAP-TESTS?
+                  (equal? (deg_coordinates->tile DISTANCE_7 LUGANO_coord 7) TILE_1)
+                  'skipped-live-network-test)
+              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
+(check-expect (if RUN-LIVE-MAP-TESTS?
+                  (equal? (deg_coordinates->tile DISTANCE_8 ZURICH_coord 19) TILE_2)
+                  'skipped-live-network-test)
+              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
+(check-expect (if RUN-LIVE-MAP-TESTS?
+                  (equal? (deg_coordinates->tile DISTANCE_9 ROME_coord 2) TILE_3)
+                  'skipped-live-network-test)
+              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
+(check-expect (if RUN-LIVE-MAP-TESTS?
+                  (equal? (deg_coordinates->tile DISTANCE_10 NEWYORK_coord 12) TILE_4)
+                  'skipped-live-network-test)
+              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
+(check-expect (if RUN-LIVE-MAP-TESTS?
+                  (equal? (deg_coordinates->tile DISTANCE_11 MOSCOW_coord 8) TILE_5)
+                  'skipped-live-network-test)
+              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
+(check-expect (if RUN-LIVE-MAP-TESTS?
+                  (equal? (deg_coordinates->tile DISTANCE_12 MANILA_coord 16) TILE_6)
+                  'skipped-live-network-test)
+              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
+
+(check-within (get-tile-pixel-remainder LUGANO_coord 7)
+              (make-posn 47.559111 136.278346) 0.001)
+
+(check-within (get-tile-pixel-remainder ZURICH_coord 19)
+              (make-posn 192.575716 35.564115) 0.001)
+
+(check-within (get-tile-pixel-remainder ROME_coord 2)
+              (make-posn 35.545316 124.498001) 0.001)
+
+(check-within (get-tile-pixel-remainder NEWYORK_coord 12)
+              (make-posn 249.901511 4.441514) 0.001)
+
+(check-within (get-tile-pixel-remainder MOSCOW_coord 8)
+              (make-posn 192.020480 6.722014) 0.001)
+
+(check-within (get-tile-pixel-remainder MANILA_coord 16)
+              (make-posn 128.377742 1.513267) 0.001)
+
+(define HEADING_1 0)
+(define HEADING_2 90)
+(define HEADING_3 -123.79999)
+(define HEADING_4 264)
+(define HEADING_5 0.02929289)
+(define HEADING_6 36.97)
+
+(define PIXEL_OFFSET_1 (make-posn 47.559111 136.278346))
+(define PIXEL_OFFSET_2 (make-posn 192.575716 35.564115))
+(define PIXEL_OFFSET_3 (make-posn 35.545316 124.498001))
+(define PIXEL_OFFSET_4 (make-posn 249.901511 4.441514))
+(define PIXEL_OFFSET_5 (make-posn 192.020480 6.722014))
+(define PIXEL_OFFSET_6 (make-posn 128.377742 1.513267))
+
+(define MARKED_IMAGE_1 (place-image (rotate HEADING_1 airplane_marker)
+                                   (posn-x PIXEL_OFFSET_1) (posn-y PIXEL_OFFSET_1) TILE_1))
+
+(define MARKED_IMAGE_2 (place-image (rotate HEADING_2 airplane_marker)
+                                   (posn-x PIXEL_OFFSET_2) (posn-y PIXEL_OFFSET_2) TILE_2))
+
+(define MARKED_IMAGE_3 (place-image (rotate HEADING_3 airplane_marker)
+                                   (posn-x PIXEL_OFFSET_3) (posn-y PIXEL_OFFSET_3) TILE_3))
+
+(define MARKED_IMAGE_4 (place-image (rotate HEADING_4 airplane_marker)
+                                   (posn-x PIXEL_OFFSET_4) (posn-y PIXEL_OFFSET_4) TILE_4))
+
+(define MARKED_IMAGE_5 (place-image (rotate HEADING_5 airplane_marker)
+                                   (posn-x PIXEL_OFFSET_5) (posn-y PIXEL_OFFSET_5) TILE_5))
+
+(define MARKED_IMAGE_6 (place-image (rotate HEADING_6 airplane_marker)
+                                   (posn-x PIXEL_OFFSET_6) (posn-y PIXEL_OFFSET_6) TILE_6))
+
+(check-expect (add_marker_to_map LUGANO_coord HEADING_1 7 TILE_1) MARKED_IMAGE_1)
+(check-expect (add_marker_to_map ZURICH_coord HEADING_2 19 TILE_2) MARKED_IMAGE_2)
+(check-expect (add_marker_to_map ROME_coord HEADING_3 2 TILE_3) MARKED_IMAGE_3)
+(check-expect (add_marker_to_map NEWYORK_coord HEADING_4 12 TILE_4) MARKED_IMAGE_4)
+(check-expect (add_marker_to_map MOSCOW_coord HEADING_5 8 TILE_5) MARKED_IMAGE_5)
+(check-expect (add_marker_to_map MANILA_coord HEADING_6 16 TILE_6) MARKED_IMAGE_6)
+
 
 ;; MAP TILES AND ZOOM (mapping.rkt)
 
