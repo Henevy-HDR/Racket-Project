@@ -394,12 +394,7 @@
               (list (make-moving-cloud "cloud" -1 0)))
 (check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
 (check-expect (cloud-animation-tick (make-cloud-world empty 10))
-              (make-cloud-world empty 10 ))
-(check-expect (cloud-animation-tick (make-cloud-world empty 10))
               (make-cloud-world empty 9))
-(check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)
-(check-expect (cloud-world-stopped (cloud-animation-key start-cloud-world "escape")) #true)
-(check-expect (cloud-animation-key start-cloud-world "x") start-cloud-world)
 
 
 
@@ -407,12 +402,10 @@
 
 (provide CloudWorld start-cloud-world
          cloud-animation-tick
-         cloud-animation-key
          draw-cloud-layer
          draw-cloud-demo
          run-cloud-animation
          cloud-world?
-         cloud-world-stopped
          tick
          canvas-width
          canvas-height)

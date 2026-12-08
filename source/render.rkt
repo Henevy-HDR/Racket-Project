@@ -1,6 +1,7 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-intermediate-lambda-reader.ss" "lang")((modname render) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #f #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
+
 ; Filename: render.rkt
 ; Date: 12.11.2026
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
@@ -66,8 +67,8 @@
           (define sky (if (zero? strength) day-canvas cloudy-day))
           (define outside
             (render-terrain plane departure (overlay (draw-cloud-layer clouds) sky)))]
-    (overlay (draw-windshield-water glass)
-             (draw-air-streaks (* 22 strength) (windshield-frame glass) outside))))
+    (overlay (draw-windshield-and-drop glass)
+             (draw-rain-streaks (* 22 strength) (windshield-frame glass) outside))))
 
 (: render-cockpit-to-fit (Aircraft Integer Integer Image -> Image))
 ;; Fits a clear-day cockpit into the given width and height in pixels.
