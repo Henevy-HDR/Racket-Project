@@ -1,9 +1,9 @@
 # Developer Docs
 
 **Instrument-Based Interactive Flight Simulator**  
-Programming Fundamentals 1 · Fall 2026 · Università della Svizzera italiana  
+Programming Fundamentals 1  Fall 2026  Università della Svizzera italiana  
 **Authors:** Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini  
-**Scope:** Main branch (standard 2D windshield).
+**Scope:** Main branch.
 
 ## 1. Overview and architecture
 
