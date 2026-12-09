@@ -25,6 +25,17 @@
    [center-takeoff-map DegreeCoordinate] [center-landing-map DegreeCoordinate]
    [altering-takeoff-map? Boolean] [takeoff-landing-zooms Posn]))
 
+(define PICK-POINT-EXAMPLE-1 (make-pick-points (make-degree-coordinate 8.9600 46.0101) (make-degree-coordinate 12.4964 41.9028)
+                                               (make-degree-coordinate 8.9600 46.0101) (make-degree-coordinate 12.4964 41.9028)
+                                               #true (make-posn 5 12)))
+(define PICK-POINT-EXAMPLE-2 (make-pick-points (make-degree-coordinate -74.0060 40.7128) (make-degree-coordinate 120.9842 14.5995)
+                                               (make-degree-coordinate -74.0060 40.7128) (make-degree-coordinate 120.9842 14.5995)
+                                               #false (make-posn 19 14)))
+(define PICK-POINT-EXAMPLE-3 (make-pick-points (make-degree-coordinate 37.6173 55.7558) (make-degree-coordinate 8.5417 47.3769)
+                                               (make-degree-coordinate 37.6173 55.7558) (make-degree-coordinate 8.5417 47.3769)
+                                               #true (make-posn 3 3)))
+
+
 ; Default locations are tied to MAP_ORIGIN (see mapping.rkt)
 (define INITIAL-PICK-POINTS (make-pick-points MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN #true (make-posn 12 12)))
 
@@ -141,11 +152,6 @@
         deg_coord
         coord)))
 
-(check-within (shift_point LUGANO_coord 0 1 12 0) (make-degree-coordinate 8.9600 45.9490) 0.1)
-(check-within (shift_point MOSCOW_coord 1 0 19 0) (make-degree-coordinate 37.6166 55.7558) 0.1)
-(check-within (shift_point ROME_coord 0 1 2 0) (make-degree-coordinate 12.4964 -40.0438) 0.1)
-(check-within (shift_point MANILA_coord 0 0 0 0) MANILA_coord 0.1)
-
 (: change-editing-point (PickPoints -> PickPoints))
 ; inverts whether the takeoff or the landing display
 ; is being edited or not.
@@ -184,14 +190,14 @@
          pick-points-altering-takeoff-map?)
 
 ; Note on AI for mapping.rkt and map_point_picker.rkt.
-; I used Claude Pro and ChatGpt to 
+; I used Claude Pro and ChatGpt to
 ; perform the following operations:
 ; - automate repetitive tasks (like filling 6 test
 ;   statements for already specified values);
 ; - independently perform the mathematical calculations
 ;   for the tests with my formulas;
-; - in the late stages, to understand why 4 families
-;   of tests were having issues;
+; - in the late stages, to understand why 5 families
+;   of tests were having issues and debug them;
 ; - to guide me through the implementation of the
 ;   mathematical models for mapping (I also provided
 ;   it my code so it could understand the next steps)
@@ -199,4 +205,5 @@
 ;   coordinates was happening
 ; - in the late stages, to debug functions in map_point_picker.rkt
 ;   and understand whether the issues were in launcher_menu.rkt or not.
+; - gather all tests to put them in test.rkt.
 ;   [Edoardo Fiorini]
