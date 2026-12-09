@@ -329,4 +329,4 @@ The simplest way to explain the program during the project discussion is: we giv
 
 ---
 
-Documentation note: This is a supplemental internal reference, not the official PF1 developer guide (which has a 1,000-word limit). Prepared with AI assistance from the actual main design-recipe archive; the team should review and adapt it before submission. It does not certify the latest local checkout or runtime behavior, and does not cover the experimental 3D renderer internals. No source code was changed to create this document.
+Documentation note: This is a supplemental internal reference, not the official PF1 developer guide (which has a 1,000-word limit). 
