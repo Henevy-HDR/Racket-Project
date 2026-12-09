@@ -1,8 +1,7 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname map_point_picker) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
-
-; Filename: dep_&_arrival_selection.rkt
+; Filename: map_point_picker.rkt
 ; Date: 30 Nov
 ; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: implements the functions and the rendering needed
@@ -17,12 +16,6 @@
 (require math/base)
 (require "model.rkt")
 (require "mapping.rkt")
-
-(: get-tile-size (Posn -> Number))
-; computes the final tile
-; size in pixels.
-(define (get-tile-size coord)
-  (- (posn-y coord) (posn-x coord)))
 
 ; A PickPoints is composed of:
 ; takeoff, landing, center-takeoff-map, center-destination-map: DegreeCoordinate
@@ -46,7 +39,7 @@
 ; the two of them being stored in the first Posn field), based
 ; on the zoom and the inner x and y coordinates (always
 ; starting from the top-left corner!)
-  
+
 (define (tile_and_remainder->deg_coord tile zoom x y)
   (local [(define n (expt 2 zoom))
           (define longitude (- (* 360 (/ (+ (posn-x tile) x) n)) 180))
@@ -54,9 +47,30 @@
           (define latitude (radians->degrees (atan (sinh mercator-y))))]
     (make-degree-coordinate longitude latitude)))
 
+(define TILE-1 (make-posn 1 3))
+(define TILE-2 (make-posn 492 399))
+(define TILE-3 (make-posn -189 20))
+
+(define ZOOM-1 2)
+(define ZOOM-2 15)
+(define ZOOM-3 8)
+
+(check-within (tile_and_remainder->deg_coord TILE-1 ZOOM-1 0 0) (make-degree-coordinate -90 -66.5132) 0.1)
+(check-within (tile_and_remainder->deg_coord TILE-2 ZOOM-2 73 -12) (make-degree-coordinate -173.7927 84.6705) 0.1)
+(check-within (tile_and_remainder->deg_coord TILE-3 ZOOM-3 4 5) (make-degree-coordinate -440.1563 80.8728) 0.1)
+
+(define LUGANO_coord (make-degree-coordinate 8.9600 46.0101))
+(define ZURICH_coord (make-degree-coordinate 8.5417 47.3769))
+(define ROME_coord (make-degree-coordinate 12.4964 41.9028))
+(define NEWYORK_coord (make-degree-coordinate -74.0060 40.7128))
+(define MOSCOW_coord (make-degree-coordinate 37.6173 55.7558))
+(define MANILA_coord (make-degree-coordinate 120.9842 14.5995))
+
 (: handle-mouse (PickPoints Boolean Number Number -> PickPoints))
-; Allows to select a point into the tile,
-; converting it into decimal degrees.
+; Allows to select a point into the tile, converting it into decimal
+; degrees, and re-centers the edited map on the tile that now
+; contains the selected point (so it keeps being visible on later
+; zoom/pan). The other map's center is left untouched.
 (define (handle-mouse points departure? x y)
   (local [(define takeoff-center (pick-points-center-takeoff-map points))
           (define landing-center (pick-points-center-landing-map points))
@@ -67,8 +81,8 @@
           (define altered-landing (tile_and_remainder->deg_coord landing-tile (posn-y zooms) x y))]
     (make-pick-points (if departure? altered-takeoff (pick-points-takeoff points))
                       (if departure? (pick-points-landing points) altered-landing)
-                      takeoff-center
-                      landing-center
+                      (if departure? altered-takeoff takeoff-center)
+                      (if departure? landing-center altered-landing)
                       (pick-points-altering-takeoff-map? points)
                       zooms)))
 
@@ -86,7 +100,7 @@
        (make-pick-points (pick-points-takeoff pick_points)
                          (pick-points-landing pick_points)
                          (shift_point (pick-points-center-takeoff-map pick_points)
-                                      dx dy updated-takeoff-zoom zoom-change)
+                                      dx dy updated-takeoff-zoom 0)
                          (pick-points-center-landing-map pick_points)
                          (pick-points-altering-takeoff-map? pick_points)
                          (make-posn updated-takeoff-zoom landing-zoom))]
@@ -95,9 +109,21 @@
                          (pick-points-landing pick_points)
                          (pick-points-center-takeoff-map pick_points)
                          (shift_point (pick-points-center-landing-map pick_points)
-                                      dx dy updated-landing-zoom zoom-change)
+                                      dx dy updated-landing-zoom 0)
                          (pick-points-altering-takeoff-map? pick_points)
                          (make-posn takeoff-zoom updated-landing-zoom))])))
+
+(define PICK-POINTS-1 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #true (make-posn 7 7)))
+(define PICK-POINTS-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #false (make-posn 7 7)))
+(define PICK-POINTS-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #false (make-posn 13 14)))
+(define PICK-POINTS-4 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #true (make-posn 13 14)))
+
+(define PICK-POINTS-CHECK-1 (make-pick-points LUGANO_coord ZURICH_coord (make-degree-coordinate 8.96 44.0222) ZURICH_coord #true (make-posn 7 7)))
+(define PICK-POINTS-CHECK-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord (make-degree-coordinate 14.1667 47.3769) #false (make-posn 7 7)))(define PICK-POINTS-CHECK-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord (make-degree-coordinate 37.6612 55.7186) #false (make-posn 13 14)))
+
+(check-within (move-view PICK-POINTS-1 0 1 0) PICK-POINTS-CHECK-1 0.1)
+(check-within (move-view PICK-POINTS-2 2 0 0) PICK-POINTS-CHECK-2 0.1)
+(check-within (move-view PICK-POINTS-3 2 3 0) PICK-POINTS-CHECK-3 0.1)
 
 (: shift_point (DegreeCoordinate Number Number Number Number -> DegreeCoordinate))
 ; shifts a decimal degree coordinate by dx tile right/left,
@@ -114,8 +140,12 @@
           (define coord (tile_and_remainder->deg_coord (make-posn 0 0) updated-zoom x y))]
     (if (and (= x (posn-x tile)) (= y (posn-y tile)))
         deg_coord
-        coord))) 
+        coord)))
 
+(check-within (shift_point LUGANO_coord 0 1 12 0) (make-degree-coordinate 8.9600 45.9490) 0.1)
+(check-within (shift_point MOSCOW_coord 1 0 19 0) (make-degree-coordinate 37.6166 55.7558) 0.1)
+(check-within (shift_point ROME_coord 0 1 2 0) (make-degree-coordinate 12.4964 -40.0438) 0.1)
+(check-within (shift_point MANILA_coord 0 0 0 0) MANILA_coord 0.1)
 
 (: change-editing-point (PickPoints -> PickPoints))
 ; inverts whether the takeoff or the landing display
@@ -128,11 +158,14 @@
                          (not (pick-points-altering-takeoff-map? points))
                          (pick-points-takeoff-landing-zooms points)))
 
+(check-expect (change-editing-point PICK-POINTS-1) PICK-POINTS-2)
+(check-expect (change-editing-point PICK-POINTS-3) PICK-POINTS-4)
+
 (: handle-key (PickPoints KeyEvent -> PickPoints))
 ; implements moving and zooming in the map
 ; by zooming in by 1 or out by 1 (keys "+"
 ; and "-"), by one tile left or right ("left"
-; and "right") and up or down (where up is 
+; and "right") and up or down (where up is
 ; equivalent to north, "up" and "down").
 
 (define (handle-key points key)
@@ -150,3 +183,21 @@
          pick-points-takeoff pick-points-landing pick-points-center-takeoff-map
          pick-points-center-landing-map pick-points-takeoff-landing-zooms
          pick-points-altering-takeoff-map?)
+
+; Note on AI for mapping.rkt and map_point_picker.rkt.
+; I used Claude Pro and ChatGpt to 
+; perform the following operations:
+; - automate repetitive tasks (like filling 6 test
+;   statements for already specified values);
+; - independently perform the mathematical calculations
+;   for the tests with my formulas;
+; - in the late stages, to understand why 4 families
+;   of tests were having issues;
+; - to guide me through the implementation of the
+;   mathematical models for mapping (I also provided
+;   it my code so it could understand the next steps)
+; - to understand why the zooming bug of the center
+;   coordinates was happening
+; - in the late stages, to debug functions in map_point_picker.rkt
+;   and understand whether the issues were in launcher_menu.rkt or not.
+;   [Edoardo Fiorini]
