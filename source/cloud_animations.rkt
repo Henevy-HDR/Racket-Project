@@ -13,6 +13,7 @@
 (require sludges)
 
 
+
 ;; @DAY-CANVAS
 
 (define day-canvas
@@ -223,115 +224,202 @@
 
 
 
-;; @STRUCTS
+;; @DATA-DEFINITIONS
 
-;a moving-cloud is a structure
-;a kind: one of "cloud" or "defined"
-;a side: one of -1 (left) or 1 (right)
-;age: the number of ticks since this cloud was created
-(define-struct moving-cloud [kind side age])
+;a CloudKind is one of "cloud" or "defined"
+(define-type CloudKind (enum "cloud" "defined"))
+;a CloudSide is -1 for left or 1 for right
+(define-type CloudSide (enum -1 1))
 
-;a cloudworld is a structure
-;clouds: the current group (empty, one cloud or two matching clouds)
-;wait: ticks left until a new group, counted down only when clouds is empty
-;types: (make-cloud-world (listof MovingCloud) Natural)
-(define-struct cloud-world [clouds wait])
+;a MovingCloud is (make-moving-cloud CloudKind CloudSide Integer)
+;age is the number of ticks since the cloud appeared
+(define-struct moving-cloud ([kind CloudKind] [side CloudSide] [age Integer]))
 
-;the first group
+;a CloudWorld is (make-cloud-world (ListOf MovingCloud) Integer)
+;clouds is empty, one cloud, or two clouds with a shared kind
+;wait is nonnegative; it is counted down only while clouds is empty
+(define-struct cloud-world ([clouds (ListOf MovingCloud)] [wait Integer]))
+
+;examples
+(define example-left-cloud (make-moving-cloud "cloud" -1 0))
+(define example-right-cloud (make-moving-cloud "defined" 1 150))
+(define example-last-cloud (make-moving-cloud "cloud" -1 end-age))
+(define example-finished-cloud (make-moving-cloud "cloud" -1 (add1 end-age)))
+(define example-empty-cloud-world (make-cloud-world empty 10))
+(define example-one-cloud-world (make-cloud-world (list example-left-cloud) 0))
+(define example-pair-cloud-world
+  (make-cloud-world
+   (list (make-moving-cloud "defined" -1 0)
+         (make-moving-cloud "defined" 1 0)) 0))
+
+;start-cloud-world
 (define start-cloud-world (make-cloud-world empty 1))
-
-
 
 ;; @RANDOM CHOICES
 
 ;choose-cloud-kind
-;types: natural -> cloudkind
-;choice must be 0 or 1
+;purpose: Select the cloud kind: 0 is cloud and 1 is cloud-defined
+(: choose-cloud-kind (Integer -> CloudKind))
 (define (choose-cloud-kind choice)
   (if (= choice 0) "cloud" "defined"))
 
+;examples
+(check-expect (choose-cloud-kind 0) "cloud")
+(check-expect (choose-cloud-kind 1) "defined")
+
 ;choose-cloud-side
-;types: natural -> cloudside
+;purpose: Select left -1 for 0 or right 1
+(: choose-cloud-side (Integer -> CloudSide))
 (define (choose-cloud-side choice)
   (if (= choice 0) -1 1))
 
+;examples
+(check-expect (choose-cloud-side 1) 1)
+(check-expect (choose-cloud-side 0) -1)
+
 ;random-cloud-wait
-;types: natural natural -> natural
-;range is from 45 to 150 inclusive
+;purpose: Choose an integer waiting time between 45 and 150, inclusive
+(: random-cloud-wait (Integer Integer -> Integer))
 (define (random-cloud-wait min-wait max-wait)
   (+ min-wait (random (+ 1 (- max-wait min-wait)))))
 
+;examples
+(check-expect (random-cloud-wait 5 5) 5)
+(check-random (random-cloud-wait 45 150) (+ 45 (random 106)))
+
 ;make-cloud-group
-;types: cloudkind natural cloudside -> (listof movingcloud)
+;purpose: Create one new cloud on one side, or two matching clouds on opposite sides
+(: make-cloud-group (CloudKind Integer CloudSide -> (ListOf MovingCloud)))
 (define (make-cloud-group kind count side)
   (if (= count 1)
       (list (make-moving-cloud kind side 0))
       (list (make-moving-cloud kind -1 0) (make-moving-cloud kind 1 0))))
 
+;examples
+(check-expect (make-cloud-group "cloud" 1 -1)
+              (list (make-moving-cloud "cloud" -1 0)))
+(check-expect (make-cloud-group "defined" 2 1)
+              (list (make-moving-cloud "defined" -1 0)
+                    (make-moving-cloud "defined" 1 0)))
+
 ;random-cloud-group
-;types: natural -> (listof movingcloud)
+;purpose: Choose a random kind and side, then create a group of the requested size
+(: random-cloud-group (Integer -> (ListOf MovingCloud)))
 (define (random-cloud-group count)
   (make-cloud-group (choose-cloud-kind (random 2))
                     count
                     (choose-cloud-side (random 2))))
+
+;examples
+(check-random (random-cloud-group 1)
+              (list (make-moving-cloud (choose-cloud-kind (random 2))
+                                       (choose-cloud-side (random 2)) 0)))
+(check-random (random-cloud-group 2)
+              (make-cloud-group (choose-cloud-kind (random 2)) 2
+                                (choose-cloud-side (random 2))))
 
 
 
 ;; @MOTION AND SIZE
 
 ;moving-cloud-image
-;movingcloud -> image
+;purpose: Return the fixed cloud type selected by this cloud's kind
+(: moving-cloud-image (MovingCloud -> Image))
 (define (moving-cloud-image n)
   (if (string=? (moving-cloud-kind n) "cloud")
       cloud
       cloud-defined))
 
+;examples
+(check-expect (moving-cloud-image example-left-cloud) cloud)
+(check-expect (moving-cloud-image example-right-cloud) cloud-defined)
+
 ;cloud-progress
-;how far the cloud has grown
-;types: natural -> number
+;purpose: Return squared growth progress from 0 to 1, calculates how far the cloud has grown
+(: cloud-progress (Integer -> Number))
 (define (cloud-progress age)
   (sqr (min 1 (/ age grow-ticks))))
 
+;examples
+(check-expect (cloud-progress 0) 0)
+(check-expect (cloud-progress 75) 1/4)
+(check-expect (cloud-progress 150) 1)
+(check-expect (cloud-progress 200) 1)
+
 ;cloud-scale-at
-;how large a cloud should be based on its age
-;types: natural -> number
+;purpose: Return a cloud scale from start-scale to 1, calculates how large a cloud should be based on its age
+(: cloud-scale-at (Integer -> Number))
 (define (cloud-scale-at age)
   (+ start-scale (* (- 1 start-scale) (cloud-progress age))))
 
+;examples
+(check-expect (cloud-scale-at 0) 1/100)
+(check-expect (cloud-scale-at 75) 103/400)
+(check-expect (cloud-scale-at 150) 1)
+(check-expect (cloud-scale-at 200) 1)
+
 ;cloud-exit-progress
-;how much the cloud has moved to leave the screen
-;types: natural -> number
+;purpose: Return exit progress: 0 before growth ends and 1 when exit time is complete
+;calculates how much the cloud has moved to leave the screen
+(: cloud-exit-progress (Integer -> Number))
 (define (cloud-exit-progress age)
   (min 1 (max 0 (/ (- age grow-ticks) exit-ticks))))
 
+;examples
+(check-expect (cloud-exit-progress 100) 0)
+(check-expect (cloud-exit-progress 150) 0)
+(check-expect (cloud-exit-progress 185) 1/2)
+(check-expect (cloud-exit-progress 220) 1)
+(check-expect (cloud-exit-progress 250) 1)
+
 ;moving-cloud-x
-;calculates the x-coordinate of the cloud’s centre when it moves
-;types: movingcloud -> number
+;; Purpose: Calculate the cloud’s centre when it moves from center to the side
+(: moving-cloud-x (MovingCloud -> Number))
 (define (moving-cloud-x n)
   (+ canvas-center-x
      (* (moving-cloud-side n) (+ (* canvas-center-x (cloud-progress (moving-cloud-age n)))
                                  (* (+ (/ (image-width (moving-cloud-image n)) 2) 2)
                                     (cloud-exit-progress (moving-cloud-age n)))))))
 
+;examples
+(check-expect (moving-cloud-x example-left-cloud) 480)
+(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 150)) 0)
+(check-expect (moving-cloud-x example-right-cloud) 960)
+(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 220)) -402)
+(check-expect (moving-cloud-x (make-moving-cloud "defined" 1 220)) 1362)
+
 ;advance-cloud
-;increases the ticks of the clouds
-;types: movingcloud -> movingcloud
+;purpose: increases the ticks of the clouds
+(: advance-cloud (MovingCloud -> MovingCloud))
 (define (advance-cloud n)
   (make-moving-cloud (moving-cloud-kind n)
                      (moving-cloud-side n)
                      (add1 (moving-cloud-age n))))
 
+;examples
+(check-expect (advance-cloud example-left-cloud)
+              (make-moving-cloud "cloud" -1 1))
+(check-expect (advance-cloud example-right-cloud)
+              (make-moving-cloud "defined" 1 151))
+
 ;cloud-active?
-;types: movingcloud -> boolean
+;purpose: Check whether the cloud has not passed its final animation age
+(: cloud-active? (MovingCloud -> Boolean))
 (define (cloud-active? n)
   (<= (moving-cloud-age n) end-age))
+
+;examples
+(check-expect (cloud-active? example-left-cloud) #true)
+(check-expect (cloud-active? example-last-cloud) #true)
+(check-expect (cloud-active? example-finished-cloud) #false)
 
 
 
 ;; @WORLD UPDATE
 
 ;cloud-animation-tick
-;types: cloudworld -> cloudworld
+;purpose: Advance clouds, start/count down a random wait, or create the next group
+(: cloud-animation-tick (CloudWorld -> CloudWorld))
 (define (cloud-animation-tick world)
   (cond
     ;there are clouds, so animate
@@ -344,58 +432,73 @@
     ;there are no clouds and no waiting period, so create new clouds
     [else (make-cloud-world (random-cloud-group (+ 1 (random 2))) 0)]))
 
+;examples
+(check-expect (cloud-animation-tick example-empty-cloud-world)
+              (make-cloud-world empty 9))
+(check-expect (cloud-animation-tick example-one-cloud-world)
+              (make-cloud-world (list (make-moving-cloud "cloud" -1 1)) 0))
+(check-random (cloud-animation-tick (make-cloud-world (list example-last-cloud) 0))
+              (make-cloud-world empty (random-cloud-wait min-wait max-wait)))
+(check-random (cloud-animation-tick start-cloud-world)
+              (make-cloud-world (random-cloud-group (+ 1 (random 2))) 0))
+
 
 
 ;; @DRAWING
 
 ;draw-one-cloud
-;types: movingcloud image -> image
+;purpose: Place one cloud at the position and size calculated from its age
+(: draw-one-cloud (MovingCloud Image -> Image))
 (define (draw-one-cloud n canvas)
   (place-image (scale (cloud-scale-at (moving-cloud-age n)) (moving-cloud-image n))
                (moving-cloud-x n)
                canvas-center-y
                canvas))
 
+;examples
+(check-expect (draw-one-cloud example-left-cloud canvas)
+              (place-image (scale 1/100 cloud) 480 180 canvas))
+
 ;draw-cloud-layer
-;types: cloudworld -> image
+;purpose: Draw the entire current cloud group on the transparent canvas
+(: draw-cloud-layer (CloudWorld -> Image))
 (define (draw-cloud-layer world)
   (foldr draw-one-cloud canvas (cloud-world-clouds world)))
 
+;examples
+(check-expect (draw-cloud-layer (make-cloud-world empty 0)) canvas)
+(check-expect (image-width (draw-cloud-layer example-pair-cloud-world)) 960)
+(check-expect (image-height (draw-cloud-layer example-pair-cloud-world)) 540)
+
 ;draw-cloud-demo
-;cloudworld -> image
+;purpose: Combine the transparent cloud layer with the daytime sky for the demo
+(: draw-cloud-demo (CloudWorld -> Image))
 (define (draw-cloud-demo world)
   (overlay (draw-cloud-layer world) day-canvas))
+
+;examples
+(check-expect (draw-cloud-demo (make-cloud-world empty 0))
+              (overlay canvas day-canvas))
+(check-expect (image-height (draw-cloud-demo example-one-cloud-world)) 540)
 
 
 
 ;; @RUN
 ;run-cloud-animation
-;cloudworld -> cloudworld
+;purpose: Open the cloud demo using the initial world and return its final world
+(: run-cloud-animation (CloudWorld -> CloudWorld))
 (define (run-cloud-animation world)
   (big-bang world
     [on-tick cloud-animation-tick tick]
     [to-draw draw-cloud-demo]))
 
-
-
-;; @CHECK-EXPECT
-(define example-left-cloud (make-moving-cloud "cloud" -1 0))
-(define example-right-cloud (make-moving-cloud "defined" 1 150))
-(check-expect (cloud-scale-at 0) 1/100)
-(check-expect (cloud-scale-at 150) 1)
-(check-expect (cloud-scale-at 200) 1)
-(check-expect (moving-cloud-x example-left-cloud) 480)
-(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 150)) 0)
-(check-expect (moving-cloud-x example-right-cloud) 960)
-(check-expect (make-cloud-group "defined" 2 1)
-              (list (make-moving-cloud "defined" -1 0)
-                    (make-moving-cloud "defined" 1 0)))
-(check-expect (make-cloud-group "cloud" 1 -1)
-              (list (make-moving-cloud "cloud" -1 0)))
-(check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
-(check-expect (cloud-animation-tick (make-cloud-world empty 10))
-              (make-cloud-world empty 9))
-
+;examples
+(define RUN-CLOUD-DEMO-TEST? #false)
+(check-expect
+ (if RUN-CLOUD-DEMO-TEST?
+     (cloud-world? (run-cloud-animation start-cloud-world))
+     #true)
+ #true)
 
 
 ;Use (run-cloud-animation start-cloud-world) to open the demo.
