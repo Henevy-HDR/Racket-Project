@@ -105,4 +105,39 @@ The extended internal references supplement, rather than replace, the separate P
 
 Map imagery: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-OpenAI Codex assisted with the generation of the silhouette.png image files, and with the removal of the background from the original logo file. 
+## AI Assistance Declaration
+
+In accordance with the Programming Fundamentals 1 project guidelines, we declare the use of artificial intelligence tools during the development, testing and documentation of this project. The following sections describe their use by each group member.
+
+### Lorenzo Felix
+
+**Tools used:** OpenAI ChatGPT and OpenAI Codex.
+
+- Learning and understanding advanced Racket concepts, particularly asynchronous programming, promises, threads and mutable boxes.
+- Understanding Git, version control, branching, merging and collaborative development to resolve git problems. 
+- Reviewing mathematical models, debugging code and understanding implementation errors.
+- Improving technical documentation.
+- Generating aircraft silhouettes and removing the background from the project logo.
+
+
+### Edoardo Fiorini
+
+**Tools used:** Anthropic Claude Pro and OpenAI ChatGPT.
+
+AI assistance was used in the development of `mapping.rkt` and `map_point_picker.rkt` for the following purposes:
+
+- Automating repetitive tasks, such as writing multiple test statements for already specified values.
+- Independently performing mathematical calculations for test expectations using the formulas developed by Edoardo.
+- Investigating issues affecting five groups of tests during the later stages of development.
+- Providing guidance on the implementation of mathematical mapping models, using the existing source code as context.
+- Investigating the zooming bug affecting the geographical coordinates of the map centre.
+- Debugging functions in `map_point_picker.rkt` and determining whether problems originated in the point picker or `launcher-menu.rkt`.
+- Collecting and relocating tests into `test.rkt`.
+
+### Leonida Ilijoska
+
+**TBD**
+
+### Responsibility and verification
+
+Each group member is responsible for reviewing, understanding and validating the implementation associated with their contributions, including AI-assisted code, mathematical calculations, tests and documentation. AI assistance does not replace the responsibility of the group members for the correctness of the submitted project.

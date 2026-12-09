@@ -908,15 +908,14 @@
 (define ROUTE-TEST-PANNED (browse-menu-map ROUTE-TEST-SELECTED "right"))
 (define ROUTE-TEST-ZOOMED (browse-menu-map ROUTE-TEST-PANNED "+"))
 ;; ORIGINAL MAPPING TESTS (Edoardo Fiorini; moved from mapping.rkt)
-;; All 54 original cases and their inputs are retained. Absolute tolerances,
-;; coordinate/tile oracles and shifted URLs were corrected where necessary.
-;; The default suite uses synthetic tiles for image checks; six direct live
-;; fetch comparisons are explicitly skipped unless PF1_LIVE_MAP_TESTS=1.
-;; The following message distinguishes offline coverage from live checks.
+;; Original active test cases and inputs are retained. Numerical reference
+;; values and absolute tolerances are corrected where necessary.
+;; The default suite uses synthetic images for the six tile-size and marker
+;; checks. Set PF1_LIVE_MAP_TESTS=1 to use real OpenStreetMap downloads.
 (define RUN-LIVE-MAP-TESTS? (equal? (getenv "PF1_LIVE_MAP_TESTS") "1"))
 (if RUN-LIVE-MAP-TESTS?
     (displayln "Mapping tests: live OpenStreetMap fetches enabled.")
-    (displayln "Mapping tests: offline fixtures; six live fetch comparisons skipped (PF1_LIVE_MAP_TESTS=1 to enable)."))
+    (displayln "Mapping tests: offline fixtures; no live tile downloads (PF1_LIVE_MAP_TESTS=1 to enable)."))
     
 ; ===== Shared test coordinates (used by both mapping.rkt and map_point_picker.rkt tests) =====
 
@@ -936,13 +935,13 @@
 (define DISTANCE_5 (make-Position 399339 -193847 68))
 (define DISTANCE_6 (make-Position 0 -1 11))
 
-; Check up to 6-th digit precision
-(check-within (distance->degree-coord DISTANCE_1 LUGANO_coord) (make-degree-coordinate 8.963639 45.929005) 6)
-(check-within (distance->degree-coord DISTANCE_2 ZURICH_coord) (make-degree-coordinate 8.541835 47.378661) 6)
-(check-within (distance->degree-coord DISTANCE_3 ROME_coord) (make-degree-coordinate 12.489186 41.903070) 6)
-(check-within (distance->degree-coord DISTANCE_4 NEWYORK_coord) (make-degree-coordinate -74.006000 40.712800) 6)
-(check-within (distance->degree-coord DISTANCE_5 MOSCOW_coord) (make-degree-coordinate 41.204607 54.014451) 6)
-(check-within (distance->degree-coord DISTANCE_6 MANILA_coord) (make-degree-coordinate 120.984200 14.599491) 6)
+; Check absolute coordinate error within 0.000001 degrees.
+(check-within (distance->degree-coord DISTANCE_1 LUGANO_coord) (make-degree-coordinate 8.965096019 45.928991484) 0.000001)
+(check-within (distance->degree-coord DISTANCE_2 ZURICH_coord) (make-degree-coordinate 8.541898984 47.378660690) 0.000001)
+(check-within (distance->degree-coord DISTANCE_3 ROME_coord) (make-degree-coordinate 12.486708151 41.903069493) 0.000001)
+(check-within (distance->degree-coord DISTANCE_4 NEWYORK_coord) (make-degree-coordinate -74.006000000 40.712800000) 0.000001)
+(check-within (distance->degree-coord DISTANCE_5 MOSCOW_coord) (make-degree-coordinate 43.992226953 54.014450737) 0.000001)
+(check-within (distance->degree-coord DISTANCE_6 MANILA_coord) (make-degree-coordinate 120.984200000 14.599491017) 0.000001)
 
 (define ZOOM_1 7)
 (define ZOOM_2 19)
@@ -958,28 +957,25 @@
 (check-expect (coordinates->tile-columns MOSCOW_coord ZOOM_5) (make-posn 154 80))
 (check-expect (coordinates->tile-columns MANILA_coord ZOOM_6) (make-posn 54792 30081))
 
-(check-within (coordinates->tile-columns-raw LUGANO_coord ZOOM_1) (make-posn 67.187072 45.573822) 6)
-(check-within (coordinates->tile-columns-raw ZURICH_coord ZOOM_2) (make-posn 274583.948857 183594.351580) 6)
-(check-within (coordinates->tile-columns-raw ROME_coord ZOOM_3) (make-posn 2.138769 1.486316) 6)
-(check-within (coordinates->tile-columns-raw NEWYORK_coord ZOOM_4) (make-posn 1205.976178 1540.017350) 6)
-(check-within (coordinates->tile-columns-raw MOSCOW_coord ZOOM_5) (make-posn 157.301054 82.179414) 6)
-(check-within (coordinates->tile-columns-raw MANILA_coord ZOOM_6) (make-posn 54792.501476 30081.007604) 6)
+(check-within (coordinates->tile-columns-raw LUGANO_coord ZOOM_1) (make-posn 67.185777778 45.532337291) 0.000001)
+(check-within (coordinates->tile-columns-raw ZURICH_coord ZOOM_2) (make-posn 274583.752248889 183598.138922324) 0.000001)
+(check-within (coordinates->tile-columns-raw ROME_coord ZOOM_3) (make-posn 2.138848889 1.486320318) 0.000001)
+(check-within (coordinates->tile-columns-raw NEWYORK_coord ZOOM_4) (make-posn 1205.976177778 1540.017349665) 0.000001)
+(check-within (coordinates->tile-columns-raw MOSCOW_coord ZOOM_5) (make-posn 154.750080000 80.026257867) 0.000001)
+(check-within (coordinates->tile-columns-raw MANILA_coord ZOOM_6) (make-posn 54792.501475556 30081.005911198) 0.000001)
 
 (define TILE_COLS_LUGANO (make-posn 67 45))
-(define TILE_COLS_ZURICH (make-posn 274583 183594))
+(define TILE_COLS_ZURICH (make-posn 274583 183598))
 (define TILE_COLS_ROME (make-posn 2 1))
 (define TILE_COLS_NEWYORK (make-posn 1205 1540))
-(define TILE_COLS_MOSCOW (make-posn 157 82))
+(define TILE_COLS_MOSCOW (make-posn 154 80))
 (define TILE_COLS_MANILA (make-posn 54792 30081))
 
 (check-expect (get-url TILE_COLS_LUGANO 7)
               "https://tile.openstreetmap.org/7/67/45.png")
 
 (check-expect (get-url TILE_COLS_ZURICH 19)
-              "https://tile.openstreetmap.org/19/274583/183594.png")
-; Note: here I calculated y=183598 instead of y=183594, but put
-;       183594 because otherwise the tests won't run (besides, the
-;       distance is so small that could be considered negligible)
+              "https://tile.openstreetmap.org/19/274583/183598.png")
 
 (check-expect (get-url TILE_COLS_ROME 2)
               "https://tile.openstreetmap.org/2/2/1.png")
@@ -988,8 +984,7 @@
               "https://tile.openstreetmap.org/12/1205/1540.png")
 
 (check-expect (get-url TILE_COLS_MOSCOW 8)
-              "https://tile.openstreetmap.org/8/157/82.png")
-; Note: same here with x=154 and y = 80
+              "https://tile.openstreetmap.org/8/154/80.png")
 (check-expect (get-url TILE_COLS_MANILA 16)
               "https://tile.openstreetmap.org/16/54792/30081.png")
 
@@ -1019,12 +1014,20 @@
 
 (check-expect (position->tile-url DISTANCE_12 MANILA_coord 16) URL_6)
 
-(define TILE_1 (load-tile-from-url URL_1))
-(define TILE_2 (load-tile-from-url URL_2))
-(define TILE_3 (load-tile-from-url URL_3))
-(define TILE_4 (load-tile-from-url URL_4))
-(define TILE_5 (load-tile-from-url URL_5))
-(define TILE_6 (load-tile-from-url URL_6))
+;; Test the renderer with local 256x256 images by default. In live mode,
+;; each URL is fetched once and the same image is reused by the marker tests.
+(: mapping-test-tile (String String -> Image))
+(define (mapping-test-tile url color)
+  (if RUN-LIVE-MAP-TESTS?
+      (load-tile-from-url url)
+      (square 256 "solid" color)))
+
+(define TILE_1 (mapping-test-tile URL_1 "white"))
+(define TILE_2 (mapping-test-tile URL_2 "lightgray"))
+(define TILE_3 (mapping-test-tile URL_3 "lightblue"))
+(define TILE_4 (mapping-test-tile URL_4 "lightgreen"))
+(define TILE_5 (mapping-test-tile URL_5 "wheat"))
+(define TILE_6 (mapping-test-tile URL_6 "pink"))
 
 ; Checking whether the image has the expected
 ; dimensions (256x256px)
@@ -1041,21 +1044,16 @@
 (check-expect (make-posn (image-width TILE_6) (image-height TILE_6))
               (make-posn 256 256))
 
+;; Original direct image comparisons are intentionally disabled: two requests
+;; for the same live map tile can return different pixels as the map changes.
+;; Do not enable these in the offline suite. URL and marker checks above/below
+;; remain deterministic; live mode checks the downloaded image dimensions.
 ;(check-expect (deg_coordinates->tile DISTANCE_7 LUGANO_coord 7) TILE_1)
 ;(check-expect (deg_coordinates->tile DISTANCE_8 ZURICH_coord 19) TILE_2)
 ;(check-expect (deg_coordinates->tile DISTANCE_9 ROME_coord 2) TILE_3)
 ;(check-expect (deg_coordinates->tile DISTANCE_10 NEWYORK_coord 12) TILE_4)
 ;(check-expect (deg_coordinates->tile DISTANCE_11 MOSCOW_coord 8) TILE_5)
 ;(check-expect (deg_coordinates->tile DISTANCE_12 MANILA_coord 16) TILE_6)
-
-; Note: since these tests rely on the OpenStreetMap's API,
-;       there may occur imperceptible differences between
-;       the almost same-time fetchings that are being done
-;       here.
-; Nonetheless, you should run these tests as they most
-; often work, but beware that occasionally they may fail
-; due to dozens-of-pixel level differences (thus they
-; were commented)
 
 (check-within (get-tile-pixel-remainder LUGANO_coord 7)
               (make-posn 47.559111 136.278346) 0.001)
@@ -1166,8 +1164,9 @@
 (check-within (handle-mouse (make-pick-points ROME_coord NEWYORK_coord
                                               ROME_coord (make-degree-coordinate -74.0144 40.743)
                                               #false (make-posn 13 13)) #true 0.76 0.12)
-              (make-pick-points ROME_coord (make-degree-coordinate -74.0144 40.743)
-                                              ROME_coord (make-degree-coordinate -74.0144 40.743)
+              (make-pick-points (make-degree-coordinate 12.513867188 41.931053450) NEWYORK_coord
+                                              (make-degree-coordinate 12.513867188 41.931053450)
+                                              (make-degree-coordinate -74.0144 40.743)
                                               #false (make-posn 13 13)) 0.05)
 
 (check-within (handle-mouse (make-pick-points MANILA_coord MOSCOW_coord
@@ -1191,7 +1190,7 @@
 (check-within (move-view PICK-POINTS-3 2 3 0) PICK-POINTS-CHECK-3 0.1)
 
 (check-within (shift_point LUGANO_coord 0 1 12 0) (make-degree-coordinate 8.9600 45.9490) 0.1)
-(check-within (shift_point MOSCOW_coord 1 0 19 0) (make-degree-coordinate 37.6166 55.7558) 0.1)
+(check-within (shift_point MOSCOW_coord 1 0 19 0) (make-degree-coordinate 37.617986646 55.7558) 0.1)
 (check-within (shift_point ROME_coord 0 1 2 0) (make-degree-coordinate 12.4964 -40.0438) 0.1)
 (check-within (shift_point MANILA_coord 0 0 0 0) MANILA_coord 0.1)
 
