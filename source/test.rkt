@@ -1411,6 +1411,13 @@
 (define example-finished-cloud (make-moving-cloud "cloud" -1 (add1 end-age)))
 (define example-empty-cloud-world (make-cloud-world empty 10))
 (define example-one-cloud-world (make-cloud-world (list example-left-cloud) 0))
+(define example-pair-cloud-world
+  (make-cloud-world
+   (list (make-moving-cloud "defined" -1 0)
+         (make-moving-cloud "defined" 1 0)) 0))
+
+;; The standalone demo is opt-in because it opens a GUI window.
+(define RUN-CLOUD-DEMO-TEST? #false)
 (check-expect (choose-cloud-kind 0) "cloud")
 (check-expect (choose-cloud-kind 1) "defined")
 (check-expect (choose-cloud-side 1) 1)
@@ -1461,6 +1468,34 @@
      (cloud-world? (run-cloud-animation start-cloud-world))
      #true)
  #true)
+
+;; Preserve boundary, interpolation, lifecycle and rendering cases from
+;; the original module and the previous centralized suite.
+(check-expect (cloud-scale-at 150) 1)
+(check-expect (moving-cloud-x example-right-cloud) 960)
+(check-expect (random-cloud-wait 45 45) 45)
+(check-expect (length (random-cloud-group 1)) 1)
+(check-expect (length (random-cloud-group 2)) 2)
+(check-expect (cloud-progress 75) 1/4)
+(check-expect (cloud-progress 150) 1)
+(check-expect (cloud-exit-progress 150) 0)
+(check-expect (cloud-exit-progress 185) 1/2)
+(check-expect (cloud-active? (make-moving-cloud "cloud" -1 220)) #true)
+(check-expect (cloud-active? (make-moving-cloud "cloud" -1 221)) #false)
+(check-expect (draw-cloud-layer start-cloud-world) canvas)
+(check-expect (image-width (draw-cloud-demo start-cloud-world)) canvas-width)
+(check-expect (image-height (draw-cloud-demo start-cloud-world)) canvas-height)
+(check-expect (image-width (draw-one-cloud example-left-cloud canvas))
+              canvas-width)
+(check-expect (cloud-scale-at 75) 103/400)
+(check-expect (cloud-exit-progress 250) 1)
+(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 220)) -402)
+(check-expect (moving-cloud-x (make-moving-cloud "defined" 1 220)) 1362)
+(check-expect (cloud-active? example-left-cloud) #true)
+(check-random (cloud-animation-tick (make-cloud-world (list example-last-cloud) 0))
+              (make-cloud-world empty (random-cloud-wait min-wait max-wait)))
+(check-random (cloud-animation-tick start-cloud-world)
+              (make-cloud-world (random-cloud-group (+ 1 (random 2))) 0))
 
 ;; A Completion at time 1000 ms, before any animation frames have elapsed.
 ;; Its constructor, unlike start-completion, does not play audio.
@@ -1603,5 +1638,19 @@
                    (make-raindrop 480 100 3)) 27)
  (list (make-raindrop 480 100 3)))
 (check-expect (wiper-angle 45) 150)
+
+;; Preserve the remaining rain/wiper cases from the original suite.
+(check-expect (advance-drop (make-raindrop 200 100 3)) (make-raindrop 199 103 3))
+(check-expect (advance-drop (make-raindrop 700 100 5)) (make-raindrop 701 105 5))
+(check-expect (drop-visible? (make-raindrop 100 100 3)) #true)
+(check-expect (drop-visible? (make-raindrop 100 280 3)) #false)
+(check-expect (wiped-by? drop-in-sweep 250 27) #true)
+(check-expect (wiped-by? drop-outside-sweep 250 27) #false)
+(check-expect (wipers-moving? dry-windshield) #false)
+(check-expect (wipers-moving? (toggle-wipers dry-windshield)) #true)
+(check-expect (draw-wipers dry-windshield RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (draw-windshield-and-drop dry-windshield) (rectangle 960 540 "solid" "transparent"))
+(check-expect (draw-windshield dry-windshield) cloudy-day)
+
 (check-expect (paint-flames 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 (check-expect (first (flame-shape 10 20 1/2)) (make-posn 0 20))

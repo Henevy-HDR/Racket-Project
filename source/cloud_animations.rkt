@@ -363,8 +363,8 @@
 (define (draw-one-cloud n canvas)
   (place-image (scale (cloud-scale-at (moving-cloud-age n)) (moving-cloud-image n))
                (moving-cloud-x n)
-               canvas-center-y)
-)
+               canvas-center-y
+               canvas))
 
 ;draw-cloud-layer
 ;purpose: Draw the entire current cloud group on the transparent canvas
