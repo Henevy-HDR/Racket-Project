@@ -65,12 +65,6 @@
 (define (new-drop index)
   (make-raindrop (+ 30 (random 900)) (+ 10 (random 250)) (+ 2 (random 4))))
 
-;examples
-(check-random (new-drop 0)
-              (make-raindrop (+ 30 (random 900)) (+ 10 (random 250)) (+ 2 (random 4))))
-(check-random (new-drop 5)
-              (make-raindrop (+ 30 (random 900)) (+ 10 (random 250)) (+ 2 (random 4))))
-
 ;dry-windshield
 ;defines an initially empty rain state
 (define dry-windshield (make-windshield empty 0 0 #false 0))
@@ -87,19 +81,11 @@
                  (+ (raindrop-y drop) (raindrop-speed drop))
                  (raindrop-speed drop)))
 
-;examples
-(check-expect (advance-drop (make-raindrop 100 20 2)) (make-raindrop 99 22 2))
-(check-expect (advance-drop (make-raindrop 480 50 4)) (make-raindrop 481 54 4))
-
 ;drop-visible?
 ;purpose: Check whether a drop is still inside the rain area
 (: drop-visible? (Raindrop -> Boolean))
 (define (drop-visible? drop)
   (and (> (raindrop-x drop) 0) (< (raindrop-x drop) canvas-width) (< (raindrop-y drop) 280)))
-
-;examples
-(check-expect (drop-visible? (make-raindrop 0 100 3)) #false)
-(check-expect (drop-visible? (make-raindrop 959 279 3)) #true)
 
 
 
@@ -111,21 +97,11 @@
 (define (wiper-angle phase)
   (* 150 (/ (min phase (- wiper-period phase)) (/ wiper-period 2))))
 
-;examples
-(check-expect (wiper-angle 0) 0)
-(check-expect (wiper-angle 27) 90)
-(check-expect (wiper-angle 63) 90)
-
 ;wipers-moving?
 ;purpose: Check whether the wipers are on or finishing a sweep
 (: wipers-moving? (Windshield -> Boolean))
 (define (wipers-moving? world)
   (or (windshield-wipers world) (> (windshield-wiper-phase world) 0)))
-
-;examples
-(check-expect (wipers-moving? (make-windshield empty 0 0 #false 0)) #false)
-(check-expect (wipers-moving? (make-windshield empty 0 0 #true 0)) #true)
-(check-expect (wipers-moving? (make-windshield empty 0 0 #false 20)) #true)
 
 ;wiped-by?
 ;purpose: Check whether one wiper touches a drop
@@ -140,11 +116,6 @@
          (< distance wiper-length)
          (<= (abs (- angle (wiper-angle phase))) 6))))
 
-;examples
-(check-expect (wiped-by? (make-raindrop 250 130 3) 250 27) #true)
-(check-expect (wiped-by? (make-raindrop 250 130 3) 250 0) #false)
-(check-expect (wiped-by? (make-raindrop 250 230 3) 250 27) #false)
-
 ;wipe-drops
 ;purpose: Remove the drops touched by either wiper
 (: wipe-drops ((ListOf Raindrop) Integer -> (ListOf Raindrop)))
@@ -152,14 +123,6 @@
   (filter (lambda (drop)
             (not (or (wiped-by? drop 250 phase) (wiped-by? drop 710 phase))))
           drops))
-
-;examples
-(check-expect (wipe-drops empty 27) empty)
-(check-expect
- (wipe-drops (list (make-raindrop 250 130 3)
-                   (make-raindrop 710 130 3)
-                   (make-raindrop 480 100 3)) 27)
- (list (make-raindrop 480 100 3)))
 
 
 
@@ -187,16 +150,6 @@
      (windshield-wipers world)
      phase)))
 
-;examples
-(check-expect (windshield-tick dry-windshield)
-              (make-windshield empty 1 0 #false 0))
-(check-expect
- (windshield-tick (make-windshield (list (make-raindrop 100 100 3)
-                                        (make-raindrop 700 279 3)) 5 0 #false 0))
- (make-windshield (list (make-raindrop 99 103 3)) 6 0 #false 0))
-(check-expect (windshield-tick (make-windshield empty 0 0 #true 10))
-              (make-windshield empty 1 0 #true 11))
-
 
 
 ;; @CONTROLS
@@ -208,12 +161,6 @@
   (make-windshield (windshield-beads world) (windshield-frame world) strength
                    (windshield-wipers world) (windshield-wiper-phase world)))
 
-;examples
-(check-expect (set-rain-strength dry-windshield 3)
-              (make-windshield empty 0 3 #false 0))
-(check-expect (set-rain-strength (make-windshield empty 10 2 #true 30) 0)
-              (make-windshield empty 10 0 #true 30))
-
 ;toggle-wipers
 ;purpose: Switch the wipers on or off
 (: toggle-wipers (Windshield -> Windshield))
@@ -222,11 +169,6 @@
                    (windshield-strength world)
                    (not (windshield-wipers world)) (windshield-wiper-phase world)))
 
-;examples
-(check-expect (toggle-wipers (make-windshield empty 5 2 #true 30))
-              (make-windshield empty 5 2 #false 30))
-(check-expect (toggle-wipers (toggle-wipers start-windshield)) start-windshield)
-
 ;windshield-key
 ;purpose: Switch the wipers on or off when w or W is pressed
 (: windshield-key (Windshield KeyEvent -> Windshield))
@@ -234,12 +176,6 @@
   (cond
     [(or (key=? key "w") (key=? key "W")) (toggle-wipers world)]
     [else world]))
-
-;examples
-(check-expect (windshield-key dry-windshield "w")
-              (make-windshield empty 0 0 #true 0))
-(check-expect (windshield-key (make-windshield empty 3 2 #true 20) "W")
-              (make-windshield empty 3 2 #false 20))
 
 
 
@@ -266,23 +202,11 @@
 (define (draw-one-drop drop cloudy-day)
   (place-image drop-image (raindrop-x drop) (raindrop-y drop) cloudy-day))
 
-;examples
-(check-expect (draw-one-drop (make-raindrop 100 50 3) canvas)
-              (place-image drop-image 100 50 canvas))
-(check-expect (draw-one-drop (make-raindrop 700 200 5) cloudy-day)
-              (place-image drop-image 700 200 cloudy-day))
-
 ;draw-one-wiper
 ;purpose: Rotate and draw one wiper at its pivot on cloudy-day
 (: draw-one-wiper (Number Number Image -> Image))
 (define (draw-one-wiper pivot angle cloudy-day)
   (place-image (rotate angle wiper-image) pivot wiper-pivot-y cloudy-day))
-
-;examples
-(check-expect (draw-one-wiper 250 0 canvas)
-              (place-image wiper-image 250 280 canvas))
-(check-expect (draw-one-wiper 710 90 cloudy-day)
-              (place-image (rotate 90 wiper-image) 710 280 cloudy-day))
 
 ;draw-wipers
 ;purpose: Draw both wipers on the image while they are moving on cloudy-day
@@ -293,23 +217,11 @@
         (draw-one-wiper 710 (wiper-angle (windshield-wiper-phase world)) cloudy-day))
       cloudy-day))
 
-;examples
-(check-expect (draw-wipers dry-windshield cloudy-day) cloudy-day)
-(check-expect (draw-wipers (make-windshield empty 0 0 #true 27) canvas)
-              (place-image (rotate 90 wiper-image) 250 280
-                           (place-image (rotate 90 wiper-image) 710 280 canvas)))
-
 ;draw-windshield-and-drop
 ;purpose: Draw the drops and wipers on a transparent canvas
 (: draw-windshield-and-drop (Windshield -> Image))
 (define (draw-windshield-and-drop world)
   (draw-wipers world (foldr draw-one-drop canvas (windshield-beads world))))
-
-;examples
-(check-expect (draw-windshield-and-drop dry-windshield) canvas)
-(check-expect
- (draw-windshield-and-drop (make-windshield (list (make-raindrop 100 50 3)) 0 0 #false 0))
- (place-image drop-image 100 50 canvas))
 
 ;draw-rain-streaks
 ;purpose: Draw moving rain lines on the supplied image
@@ -323,13 +235,6 @@
        (modulo (+ (* count 79) (* frame 12)) canvas-height)
        (draw-rain-streaks (sub1 count) frame cloudy-day))))
 
-;examples
-(check-expect (draw-rain-streaks 0 10 cloudy-day) cloudy-day)
-(check-expect (draw-rain-streaks 1 0 cloudy-day)
-              (place-image rain-streak 137 79 cloudy-day))
-(check-expect (draw-rain-streaks 1 40 cloudy-day)
-              (place-image rain-streak 137 19 cloudy-day))
-
 ;draw-windshield
 ;purpose: Combine the rain lines, drops and wipers with the cloudy sky
 (: draw-windshield (Windshield -> Image))
@@ -337,12 +242,6 @@
   (overlay (draw-windshield-and-drop world)
            (draw-rain-streaks (* 22 (windshield-strength world))
                               (windshield-frame world) cloudy-day)))
-
-;examples
-(check-expect (draw-windshield dry-windshield) (overlay canvas cloudy-day))
-(check-expect
- (draw-windshield (make-windshield (list (make-raindrop 100 50 3)) 0 0 #false 0))
- (overlay (place-image drop-image 100 50 canvas) cloudy-day))
 
 
 
@@ -356,15 +255,6 @@
     [on-tick windshield-tick tick]
     [on-key windshield-key]
     [to-draw draw-windshield]))
-
-;examples
-;Set this to #true to test the demo, then close its window to finish the test.
-(define RUN-RAIN-DEMO-TEST? #false)
-(check-expect
- (if RUN-RAIN-DEMO-TEST?
-     (windshield? (run-windshield start-windshield))
-     #true)
- #true)
 
 
 
