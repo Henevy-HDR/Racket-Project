@@ -2,7 +2,7 @@
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-intermediate-lambda-reader.ss" "lang")((modname physics) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #f #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: physics.rkt
-; Date: 12 Nov 2026
+; Date: 12.11.2026
 ; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: contains the aircraft's physics calculations and updates
 ;          its state based on physical forces and elapsed time.

@@ -3,7 +3,7 @@
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname map-point-picker) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 
 ; Filename: map-point-picker.rkt
-; Date: 30 Nov
+; Date: 30.11.2026
 ; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: implements the functions and the rendering needed
 ;          to select the beginning and finishing (departure

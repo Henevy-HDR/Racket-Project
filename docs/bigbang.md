@@ -196,7 +196,7 @@ tick-simulator
        -> determine resulting scene
             -> unsafe contact: make-crash + play-crash-sound
             -> safe arrival: start-completion
-            -> otherwise: update-terrain! + update-flight-map
+            -> otherwise: update-flight-map
 ```
 
 ### 7.1 Physics
@@ -234,7 +234,7 @@ A safe landing becomes `Completion` only when the previous flight was airborne, 
 
 The tick also advances the windshield animation; clouds advance only while airborne. The resulting `FlightView` retains the route, viewport and request state through `with-flight-state`.
 
-On ordinary flight ticks, `advance-flight-scene` calls `update-terrain!`, followed by `update-flight-map`. The terrain function is intentionally a no-op: no 3D terrain or elevation data is used for collision or drawing. It keeps the interface of the 3D scenery explored during development.
+On ordinary flight ticks, `advance-flight-scene` calls `update-flight-map`. No 3D terrain or elevation data is used for collision or drawing.
 
 ## 8. Asynchronous map downloads
 
@@ -271,14 +271,12 @@ draw-simulator -> draw-flight-scene -> draw-flight
   -> render-windshield
        -> choose clear/cloudy sky
        -> overlay cloud layer
-       -> render-terrain (identity: no 3D scenery)
        -> draw-rain-streaks and overlay draw-windshield-and-drop
   -> render-cockpit-over-to-fit
        -> render-cockpit-over
             -> render instruments from the same Aircraft snapshot
             -> compose-cockpit-over
        -> scale and center the cockpit
-  -> render-scenery-credit (identity: terrain is never ready)
 ```
 
 The instruments use the same aircraft snapshot, avoiding a display that combines values from different physics steps. The physics uses SI units; `render.rkt` converts altitude to feet, airspeed to knots and vertical speed to feet/minute. The cockpit is scaled by `min(viewport-width / cockpit-width, viewport-height / cockpit-height)` to preserve aspect ratio, then centered on a viewport-sized background.
@@ -320,7 +318,6 @@ There is no user-written infinite recursion controlling the application. The lib
 | `render.rkt`, `cockpit-instruments.rkt` | Windshield composition, instruments and viewport scaling |
 | `cloud-animations.rkt`, `windshield-rain.rkt` | Tick-driven weather and windshield effects |
 | `crash.rkt`, `completion.rkt` | Wall-clock-driven final scenes |
-| `terrain.rkt` | Placeholder interface (no 3D scenery) |
 | `test.rkt` | Executable examples and regression tests |
 
 ## 13. Discussion summary

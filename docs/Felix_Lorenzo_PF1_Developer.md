@@ -73,7 +73,6 @@ Defines cockpit artwork and functions drawing instruments from current flight va
 - `crash.rkt`: `advance-crash` and `draw-crash` animate impact over the frozen cockpit and display game over.
 - `completion.rkt`: `start-completion`, `advance-completion` and `draw-completion` manage the successful-landing celebration and fireworks.
 - `crash-audio.rkt` and `completion-audio.rkt`: start bundled crash and victory audio asynchronously on scene transitions.
-- `terrain.rkt`: placeholder interface for 3D scenery; returns the sky unchanged and performs no elevation downloads.
 
 ## 5. Testing
 

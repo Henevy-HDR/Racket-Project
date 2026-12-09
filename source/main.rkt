@@ -19,7 +19,6 @@
 (require "mapping.rkt")
 (require "cloud-animations.rkt")
 (require "windshield-rain.rkt")
-(require "terrain.rkt")
 
 ;; A TileRequest stores the tile URL, the download promise, and a result box.
 ;; The box starts at #false and receives the tile image from the worker.
@@ -185,14 +184,10 @@
 (: draw-flight (FlightView -> Image))
 ;; Draws the windshield, map and aircraft instruments in the current viewport.
 (define (draw-flight flight)
-  (local [(define departure (flight-view-departure flight))
-          (define plane (flight-view-aircraft flight))]
-    (render-scenery-credit
-     (render-cockpit-over-to-fit
-      plane (flight-view-width flight) (flight-view-height flight)
-      (flight-view-map-image flight)
-      (render-windshield plane departure (flight-view-clouds flight) (flight-view-glass flight)))
-     departure)))
+  (render-cockpit-over-to-fit
+   (flight-view-aircraft flight) (flight-view-width flight) (flight-view-height flight)
+   (flight-view-map-image flight)
+   (render-windshield (flight-view-clouds flight) (flight-view-glass flight))))
 
 (: flight-ended? (FlightView -> Boolean))
 ;; Detects ground contact that did not transition to a ground roll.
@@ -234,9 +229,7 @@
                 (begin (play-crash-sound) impact))]
              [(completed-landing? scene next)
               (start-completion (flight-view-aircraft next) (draw-flight next))]
-             [else (begin
-               (update-terrain! (flight-view-aircraft next) (flight-view-departure next))
-               (update-flight-map next))]))]))
+             [else (update-flight-map next)]))]))
 
 (: control-flight-scene (FlightScene KeyEvent -> FlightScene))
 ;; Applies flight controls only to a live flight.

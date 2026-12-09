@@ -9,7 +9,7 @@ This guide follows the simulator from the launcher to the cockpit and the two la
 1. Run `source/launcher.rkt`. A native fullscreen `big-bang` loop begins with `INITIAL-MENU`.
 2. The menu starts two independent asynchronous map downloads. C switches the active panel; arrows and +/− browse it, and clicks select the route endpoints. An aircraft number creates a parked `FlightView` at the chosen departure.
 3. Key events update controls; each tick advances physics by `DT = 1/30` second. Ground roll constrains altitude until takeoff, then airborne physics updates the aircraft.
-4. `main.rkt` advances weather and requests the cockpit map and scenery. `render.rkt` composes the windshield and instruments from the current state.
+4. `main.rkt` advances weather and requests the cockpit map. `render.rkt` composes the windshield and instruments from the current state.
 5. Unsafe ground contact creates a crash scene. Safe touchdown inside the 500 m arrival radius starts a completion scene. Safe touchdown elsewhere returns to ground roll. Escape returns to a fresh menu; Escape there closes the loop.
 
 ## Main data types
@@ -35,7 +35,7 @@ Aircraft motion uses metres, seconds and degrees; throttle is an integer percent
 | Menu → flight | `launcher-menu.rkt` uses `map-point-picker.rkt` and `mapping.rkt`; `choose-flight` in `simulator.rkt` passes selected airframe, viewport and endpoints to `initial-route-flight-view`. |
 | Controls → physics | `main.rkt` calls `controls.rkt`, then selects `step-ground-aircraft` or `step-aircraft` from `physics.rkt`. The returned aircraft becomes the next state. |
 | Flight → map | `main.rkt` converts local position through `mapping.rkt`, requests the tile and places its heading marker. |
-| Flight → cockpit | `render.rkt` combines weather, terrain and gauges from `cockpit-instruments.rkt`; drawing does not advance the flight physics. |
+| Flight → cockpit | `render.rkt` combines weather and gauges from `cockpit-instruments.rkt`; drawing does not advance the flight physics. |
 | Touchdown → outcome | `main.rkt` evaluates attitude and descent, then uses `has-aircraft-arrived?` to distinguish completion from a safe landing elsewhere. Crash/completion modules own animations and one-time audio triggers. |
 
 `model.rkt` supplies shared types. `test.rkt` checks the handlers directly without importing the launcher event loop.
@@ -96,7 +96,7 @@ The step then computes thrust from throttle, drag from speed and lift, and lift 
 
 ### `render.rkt`  Putting the cockpit together
 
-`render-cockpit-over(aircraft, map-image, background)` converts altitude, speed and vertical speed into display units and calls the instrument functions. It passes their images and the windshield to `compose-cockpit-over`. `render-windshield` chooses the sky from rain strength, overlays the cloud layer, calls `render-terrain`, then draws rain streaks, droplets and wipers. `render-cockpit-over-to-fit` scales the cockpit proportionally and centers it in the viewport. `render-scenery-credit` would add scenery attribution when terrain is ready; since `terrain-ready?` is always false, it returns the cockpit unchanged.
+`render-cockpit-over(aircraft, map-image, background)` converts altitude, speed and vertical speed into display units and calls the instrument functions. It passes their images and the windshield to `compose-cockpit-over`. `render-windshield` chooses the sky from rain strength, overlays the cloud layer, then draws rain streaks, droplets and wipers. `render-cockpit-over-to-fit` scales the cockpit proportionally and centers it in the viewport.
 
 ### `cockpit-instruments.rkt`  Drawing the gauges
 
@@ -115,10 +115,6 @@ A cloud’s age drives both its size and its travel from near the centre toward 
 **`windshield-tick(world)`** returns a new `Windshield` for the next frame. It moves every `Raindrop` down and slightly outward (`advance-drop`), keeps only the visible ones (`drop-visible?`), and adds one new drop per tick while rain strength is above zero. When the wipers are moving, it advances the sweep phase and `wipe-drops` removes every drop that either blade touches (`wiped-by?`).
 
 `toggle-wipers` flips the switch while preserving the blade phase. Switching off partway through a sweep lets the blades return to their parked position. `draw-rain-streaks` draws the rain outside the glass. `draw-windshield-and-drop` draws the drops on the glass along with the wipers. `run-windshield` is the separate rain demo.
-
-### `terrain.rkt`  Standard windshield interface
-
-`update-terrain!` returns void, `render-terrain` returns the supplied sky unchanged, and `terrain-ready?` returns false. This small placeholder keeps the interface of the 3D scenery we explored during development, without elevation downloads or a 3D engine, so the flight and cockpit code need no special cases.
 
 
 ### `crash.rkt`  Ending a flight
@@ -141,6 +137,6 @@ A cloud’s age drives both its size and its travel from near the centre toward 
 
 ### `test.rkt`  Automated checks
 
-The suite uses `check-expect` and `check-within` for exact results and numerical tolerances. It tests forces, motion, ground roll, touchdown attitude, map coordinate conversion, independent picker state, geographic arrival, cockpit drawing and animation logic. Representative map fixtures avoid relying on live tile downloads. All 577 checks pass. Run `raco test source/test.rkt` from the project root in the configured desktop environment.
+The suite uses `check-expect` and `check-within` for exact results and numerical tolerances. It tests forces, motion, ground roll, touchdown attitude, map coordinate conversion, independent picker state, geographic arrival, cockpit drawing and animation logic. Representative map fixtures avoid relying on live tile downloads. All 573 checks pass. Run `raco test source/test.rkt` from the project root in the configured desktop environment.
 
 [Return to README](README.md)

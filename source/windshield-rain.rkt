@@ -1,11 +1,10 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname windshield-rain) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
-;; the first three lines of this file were inserted by drracket. they record metadata
-; filename: cloud-animations.rkt
-; date: 8.12.2026
-; author: Leonida Ilijoska
-; purpose: rain and wipers animation
+; Filename: windshield-rain.rkt
+; Date: 8.12.2026
+; Author: Leonida Ilijoska
+; Purpose: Rain and windshield-wiper animation.
 
 (require 2htdp/image)
 (require 2htdp/universe)

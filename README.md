@@ -62,7 +62,7 @@ The simulation uses a flat ground plane at altitude zero. A safe touchdown requi
 | `main.rkt` | Flight state, map requests, touchdown and end-scene transitions |
 | `mapping.rkt`, `map-point-picker.rkt` | Geographic conversion, map imagery, route selection and arrival distance |
 | `render.rkt`, `cockpit-instruments.rkt` | Cockpit and instrument rendering |
-| `cloud-animations.rkt`, `windshield-rain.rkt`, `terrain.rkt` | Windshield scenery and weather |
+| `cloud-animations.rkt`, `windshield-rain.rkt` | Windshield scenery and weather |
 | `crash.rkt`, `completion.rkt`, audio modules | End-scene animations and sound |
 | `test.rkt` | Centralized executable examples and regression tests |
 
@@ -89,13 +89,13 @@ Final clean-up: identifiers and file names were converted to Racket's kebab-case
 - **Destination.** Destinations are picked by clicking a map; typing coordinates is not supported. The cockpit map shows a single tile around the aircraft, so the destination is not drawn on it.
 - **Takeoff and landing.** Proposed as optional; implemented, including ground roll and safe-touchdown checks.
 - **Not implemented.** Pause/resume, terrain collision, terrain-proximity warnings and the "stall" / "terrain" audio warnings. They were deprioritized in favour of the core takeoff, navigation and landing sequence. Audio is used for the crash and arrival scenes instead.
-- **3D scenery.** Geographic 3D scenery was explored during development but left out of the submission to keep it simpler and more predictable. `terrain.rkt` keeps the same interface as a no-op, so the rest of the code does not depend on it.
+- **3D scenery.** Geographic 3D scenery was explored during development but left out of the submission to keep it simpler and more predictable. No code from that experiment remains in the submitted files.
 
 The flight model assumes constant air density and simplified aerodynamic coefficients. Geographic displacement is a local approximation suited to short routes, and touchdown is evaluated against a flat ground plane rather than actual airport elevations or runway geometry. A failed map request may leave its panel blank; there is no guarantee of automatic retry. The fictional test aircraft is intended for numerical stress testing, not realistic flight. This is an educational simulator, not certified flight-training or navigation software.
 
 ### Testing and Validation
 
-The final implementation successfully compiles under DrRacket 9.3 using Advanced Student Language (ASL) and Sludges. All 577 automated tests in `source/test.rkt` pass (`raco test source/test.rkt`).
+The final implementation successfully compiles under DrRacket 9.3 using Advanced Student Language (ASL) and Sludges. All 573 automated tests in `source/test.rkt` pass (`raco test source/test.rkt`).
 
 The test suite covers aircraft physics, flight controls, navigation, geographical calculations, cockpit instruments, weather effects, animations, world-state transitions and asynchronous map downloads. 
 

@@ -14,7 +14,7 @@ Demonstrate the **submitted version** (main). Answers marked **sandbox** describ
 | Escape | Returns from flight, crash or completion to the menu; Escape in the menu closes the simulator | The same |
 | Scenery | A raster cockpit map, sky, clouds, and windshield weather | Adds a 3D elevation mesh through the windshield |
 | Landing | Flat ground; a safe touchdown within 500 m of the arrival completes the route | The same flat-ground rule, even over rendered hills |
-| Tests (9 December) | All 577 checks in `test.rkt` pass | Not re-checked |
+| Tests (9 December) | All 573 checks in `test.rkt` pass | Not re-checked |
 
 ## Rehearse the demo
 
@@ -110,7 +110,7 @@ The mouse handler routes a button press to `select-menu-point`. It uses the pane
 
 **19. What does the tick handler do during normal flight?**
 
-`tick-simulator` dispatches to `advance-flight-scene`. `advance-flight` selects ground or airborne physics and advances the weather state. After that, the scene enters the crash state, enters the completion state, or calls `update-terrain!` (a no-op) and updates the map.
+`tick-simulator` dispatches to `advance-flight-scene`. `advance-flight` selects ground or airborne physics and advances the weather state. After that, the scene enters the crash state, enters the completion state, or updates the map.
 
 **20. Why separate input, update, and draw?**
 
@@ -242,7 +242,7 @@ It changes the shared map view. A click in the appropriate panel changes that st
 
 **51. What is the order of the image layers?**
 
-The sky and clouds form the background (`render-terrain` passes it through unchanged). Rain streaks go over the outdoor image, followed by glass droplets, trails, and wipers. The frame, instruments, and map sit over the completed windshield. The whole cockpit is scaled and centred in the viewport.
+The sky and clouds form the background. Rain streaks go over the outdoor image, followed by glass droplets, trails, and wipers. The frame, instruments, and map sit over the completed windshield. The whole cockpit is scaled and centred in the viewport.
 
 **52. How are clouds animated?**
 
@@ -266,7 +266,7 @@ The height in metres is `256 × red + green + blue/256 − 32768`. RGB `(128, 10
 
 **56. How does the loader choose and manage tiles?**
 
-It requests the departure tile and a square around the aircraft at zoom 12. The current radius of four gives up to 81 nearby tiles. One elevation request runs at a time, failed requests get a retry deadline, and update calls drop entries outside the requested set. Decoded tiles are kept in memory for the current scene. [Tile selection](../source/terrain.rkt)
+It requests the departure tile and a square around the aircraft at zoom 12. The current radius of four gives up to 81 nearby tiles. One elevation request runs at a time, failed requests get a retry deadline, and update calls drop entries outside the requested set. Decoded tiles are kept in memory for the current scene. (Tile selection: `terrain.rkt` in the sandbox branch, not in the submission.)
 
 **57. How do elevation samples become triangles?**
 
@@ -304,7 +304,7 @@ The elevation mesh supplies scenery. The landing and crash checks use simulation
 
 **65. How do you run the tests, and how should you report the result?**
 
-Use `raco test source/test.rkt` from the project root in a desktop session; it reports "All 577 tests passed!". Report the test output, including failures, for the exact checkout you are demonstrating. A successful shell exit does not by itself prove every check passed. [Test suite](../source/test.rkt)
+Use `raco test source/test.rkt` from the project root in a desktop session; it reports "All 573 tests passed!". Report the test output, including failures, for the exact checkout you are demonstrating. A successful shell exit does not by itself prove every check passed. [Test suite](../source/test.rkt)
 
 **66. Why use `check-expect`, `check-within`, and `check-random`?**
 
@@ -328,7 +328,7 @@ Be ready to show them in `test.rkt` (around lines 1245–1325): `safe-touchdown?
 
 **71. Does any test fail?**
 
-No. On 9 December all 577 checks in `test.rkt` passed, plus the 11 local examples in `windshield-rain.rkt` and 8 in `map-point-picker.rkt`. An earlier version had two failing touchdown expectations; be ready to say how the team resolved them.
+No. On 9 December all 573 checks in `test.rkt` passed, plus the 11 local examples in `windshield-rain.rkt` and 8 in `map-point-picker.rkt`. An earlier version had two failing touchdown expectations; be ready to say how the team resolved them.
 
 **72. Is there a known numerical problem?**
 

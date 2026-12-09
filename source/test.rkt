@@ -2,7 +2,7 @@
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname test) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: test.rkt
-; Date: 12 Nov
+; Date: 12.11.2026
 ; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: runs the flight simulator's existing checks.
 
@@ -84,7 +84,6 @@
 (require/expose "launcher-menu.rkt" (make-menu-option make-route-square make-flyby OPTION-WIDTH OPTION-HEIGHT
                                       route-square-contains? render-option place-flyby))
 (require/expose "crash.rkt" (make-burst paint-burst))
-(require (only-in "terrain.rkt" update-terrain! render-terrain terrain-ready?))
 
 (require/expose "controls.rkt" (with-controls))
 (require/expose "cockpit-instruments.rkt" (angle-within-turn))
@@ -1561,11 +1560,6 @@
  (overlay (place-image drop-image 100 50 RAIN-EXAMPLE-CANVAS) cloudy-day))
 (check-expect (draw-rain-streaks 0 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 
-;; The standard terrain compatibility module deliberately performs no I/O.
-(check-expect (terrain-ready? MAP-ORIGIN) #false)
-(check-expect (render-terrain AIRCRAFT-LEVEL MAP-ORIGIN RECIPE-COCKPIT) RECIPE-COCKPIT)
-(check-expect (render-scenery-credit RECIPE-COCKPIT MAP-ORIGIN) RECIPE-COCKPIT)
-(check-expect (equal? (update-terrain! AIRCRAFT-LEVEL MAP-ORIGIN) (void)) #true)
 
 
 ;; Direct examples of shared control, angle and scene-dispatch functions.
@@ -1673,10 +1667,8 @@
 (check-expect (image-height (render-cockpit-over-to-fit AIRCRAFT-LEVEL 1280 1024 map-area
                                                         TEST-BACKGROUND)) 1024)
 ;; The windshield has the cockpit's design size, dry or raining.
-(check-expect (image-width (render-windshield AIRCRAFT-LEVEL MAP-ORIGIN start-cloud-world
-                                              dry-windshield)) 960)
-(check-expect (image-height (render-windshield AIRCRAFT-LEVEL MAP-ORIGIN start-cloud-world
-                                               start-windshield)) 540)
+(check-expect (image-width (render-windshield start-cloud-world dry-windshield)) 960)
+(check-expect (image-height (render-windshield start-cloud-world start-windshield)) 540)
 ;; A failed download (a 1-pixel image) shows the placeholder; a real tile is scaled to it.
 (check-expect (render-map (square 1 "solid" "white")) map-area)
 (check-expect (image-width (render-map ROUTE-TEST-TILE)) (image-width map-area))

@@ -13,7 +13,6 @@
 (require "cockpit-instruments.rkt")
 (require "cloud-animations.rkt")
 (require "windshield-rain.rkt")
-(require "terrain.rkt")
 
 (: metres-to-feet (Number -> Number))
 ;; Converts physics distances to the altimeter's display unit.
@@ -60,13 +59,12 @@
    (render-horizon (aircraft-pitch plane) (aircraft-roll plane))
    map-image))
 
-(: render-windshield (Aircraft DegreeCoordinate CloudWorld Windshield -> Image))
+(: render-windshield (CloudWorld Windshield -> Image))
 ;; Draws the outside scene and the effects on the glass in cockpit coordinates.
-(define (render-windshield plane departure clouds glass)
+(define (render-windshield clouds glass)
   (local [(define strength (windshield-strength glass))
           (define sky (if (zero? strength) day-canvas cloudy-day))
-          (define outside
-            (render-terrain plane departure (overlay (draw-cloud-layer clouds) sky)))]
+          (define outside (overlay (draw-cloud-layer clouds) sky))]
     (overlay (draw-windshield-and-drop glass)
              (draw-rain-streaks (* 22 strength) (windshield-frame glass) outside))))
 
@@ -84,20 +82,6 @@
     (place-image (scale size cockpit) (/ width 2) (/ height 2)
                  (rectangle width height "solid" (make-color 17 21 25)))))
 
-(: render-scenery-credit (Image DegreeCoordinate -> Image))
-;; Adds the scenery credit when terrain is available; otherwise returns the cockpit unchanged.
-(define (render-scenery-credit cockpit departure)
-  (if (terrain-ready? departure)
-      (local [(define credit
-                (text "© OpenStreetMap contributors Elevation: Mapzen / AWS" 12 "white"))
-              (define badge
-                (overlay credit (rectangle (+ 14 (image-width credit)) 21 "solid"
-                                           (make-color 17 21 25 230))))]
-        (place-image/align badge (image-width cockpit) (image-height cockpit)
-                           "right" "bottom" cockpit))
-      cockpit)
-      )
-
 (provide render-cockpit render-cockpit-to-fit render-cockpit-over-to-fit render-windshield
-         render-scenery-credit render-map map-area metres-to-feet mps-to-knots
+         render-map map-area metres-to-feet mps-to-knots
          mps-to-feet-per-minute)

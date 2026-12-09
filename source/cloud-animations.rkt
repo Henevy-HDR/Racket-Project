@@ -1,11 +1,10 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname cloud-animations) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
-;; the first three lines of this file were inserted by drracket. they record metadata
-; filename: cloud-animations.rkt
-; date: 1.12.2026
-; author: Leonida Ilijoska
-; purpose: cloud animations when the plane is flying
+; Filename: cloud-animations.rkt
+; Date: 1.12.2026
+; Author: Leonida Ilijoska
+; Purpose: Cloud animations seen through the windshield while the plane is flying.
 
 
 (require 2htdp/image)
