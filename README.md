@@ -135,9 +135,20 @@ AI assistance was used in the development of `mapping.rkt` and `map_point_picker
 - Debugging functions in `map_point_picker.rkt` and determining whether problems originated in the point picker or `launcher-menu.rkt`.
 - Collecting and relocating tests into `test.rkt`.
 
-### Leonida Ilijoska
+Leonida Ilijoska
 
-**TBD**
+Tools used: OpenAI ChatGPT
+
+Used ChatGPT while developing cockpit-instruments.rkt, cloud_animations.rkt and windshield_rain.rkt. Its assistance included:
+
+Exploring suitable Racket image functions for the cockpit graphics.
+Generating simple draft code for the cloud and rain animations.
+Exploring suitable functions for the animations and understand how animation is made using Racket.
+Helping identify errors and understand why parts of the animations behaved unexpectedly.
+Helped review tests for cloud_animations.rkt and windshield_rain.rkt.
+Polishing documentation.
+Providing step-by-step guidance for Git operations, including staging selected changes, handling merge conflicts and pushing commits.
+
 
 ### Responsibility and verification
 
