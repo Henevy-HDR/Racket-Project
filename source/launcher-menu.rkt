@@ -1,7 +1,7 @@
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname launcher-menu) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: launcher-menu.rkt
 ; Date: 30.11.2026
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Draws the aircraft selection menu and animates its background.
 
 (require sludges)
@@ -11,7 +11,7 @@
 (require (only-in racket/base with-handlers exn:fail?))
 (require "model.rkt")
 (require "mapping.rkt")
-(require "map_point_picker.rkt")
+(require "map-point-picker.rkt")
 
 ;; Integration helpers: select the fields of Edoardo's original PickPoints.
 (: pick-points-center (PickPoints Boolean -> DegreeCoordinate))
@@ -89,7 +89,7 @@
           (rectangle 22 1 "solid" "transparent")
           TITLE))
 (define CREDITS
-  (text/font "Homemade with passion by: Leonida Ilioska, Edoardo Fiorini and Lorenzo Felix" 26
+  (text/font "Homemade with passion by: Leonida Ilijoska, Edoardo Fiorini and Lorenzo Felix" 26
              (make-color 182 197 206) #false 'roman 'italic 'normal #false))
 
 (define MENU-FOREGROUND
@@ -245,7 +245,7 @@
 (define (download-map points departure?)
   (delay/thread
    (with-handlers ([exn:fail? (lambda (_) #false)])
-     (deg_coordinates->tile (make-Position 0 0 0)
+     (deg-coordinates->tile (make-Position 0 0 0)
                             (pick-points-center points departure?)
                             (pick-points-zoom points departure?)))))
 

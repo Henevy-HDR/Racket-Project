@@ -1,6 +1,6 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
-#reader(lib "htdp-advanced-reader.ss" "lang")((modname main) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
+#reader(lib "htdp-advanced-reader.ss" "lang")((modname mapping) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 
 ; Filename: mapping.rkt
 ; Date: 1.12.2026
@@ -26,13 +26,13 @@
 
 ; Graphical assets
 ; Airplane marker icon
-(define airplane_marker (scale 0.05 (bitmap "../resources/images/airplane_marker.png")))
+(define airplane-marker (scale 0.05 (bitmap "../resources/images/airplane_marker.png")))
 
 ; OSM (Open Street Map) constants
 ; Base URL for API
-(define OSM_base_url "https://tile.openstreetmap.org")
+(define OSM-BASE-URL "https://tile.openstreetmap.org")
 ; Image extension for tiles
-(define OSM_image_extension ".png")
+(define OSM-IMAGE-EXTENSION ".png")
 
 ; Startup coordinates
 ; Standard takeoff location for flight
@@ -44,7 +44,7 @@
   (* 2 pi 6378137 (cos (degrees->radians (degree-coordinate-y MAP-ORIGIN)))))
 
 (: distance->degree-coord (Position DegreeCoordinate -> DegreeCoordinate))
-; computes the new degree coordinates (from the initial longitudine-latitude
+; computes the new degree coordinates (from the initial longitude-latitude
 ; ones) applying an x-y distance in meters to it, using the local flat-Earth approximation.
 
 (define (distance->degree-coord posn initial-degree-posn)
@@ -85,14 +85,14 @@
 (: get-url (Posn Number -> String))
 ; interpretation: constructs the URL address of a tile
 ; in the OSM website from the tile columns and the zoom level
-; (BASE_URL/{z}/{x}/{y}.png).
+; (BASE-URL/{z}/{x}/{y}.png).
 
 (define (get-url coordinates zoom-level)
-  (string-append OSM_base_url "/"
+  (string-append OSM-BASE-URL "/"
                  (number->string zoom-level) "/"
                  (number->string (posn-x coordinates)) "/"
                  (number->string (posn-y coordinates))
-                 OSM_image_extension))
+                 OSM-IMAGE-EXTENSION))
 
 (: position->tile-url (Position DegreeCoordinate Number -> String))
 ; returns the URL for a coordinate by applying to it
@@ -110,11 +110,11 @@
 (define (load-tile-from-url url)
   (bitmap/url url))
 
-(: deg_coordinates->tile (Position DegreeCoordinate Number -> Image))
+(: deg-coordinates->tile (Position DegreeCoordinate Number -> Image))
 ; applies the previously defined functions to directly fetch
 ; a desired tile from the OSM's API by providing it the
 ; degree coordinates of a point.
-(define (deg_coordinates->tile distance coordinates zoom)
+(define (deg-coordinates->tile distance coordinates zoom)
   (load-tile-from-url
    (get-url
     (coordinates->tile-columns
@@ -133,23 +133,18 @@
     (make-posn (* 256 (- tile-x (floor tile-x)))
                (* 256 (- tile-y (floor tile-y))))))
 
-(: add_marker_to_map (DegreeCoordinate Number Number Image -> Image))
-; Overlays airplane marker (rotated by the heading of the aicraft) on
+(: add-marker-to-map (DegreeCoordinate Number Number Image -> Image))
+; Overlays airplane marker (rotated by the heading of the aircraft) on
 ; the map with a displacement in pixel equal to what was floored out
 ; before in order to get the x-y tile columns.
 ; Note: place-image offsets from the center point, with
 ; x: positive right, negative left
 ; y: positive down, negative up
 
-(define (add_marker_to_map coordinates dir zoom img)
-  (place-image  (rotate dir airplane_marker)
+(define (add-marker-to-map coordinates dir zoom img)
+  (place-image  (rotate dir airplane-marker)
                (posn-x (get-tile-pixel-remainder coordinates zoom))
                (posn-y (get-tile-pixel-remainder coordinates zoom)) img))
-
-(: altitude->zoom (Number -> Integer))
-; Treat the single map tile as a 90-degree downward view over flat ground,
-; so its target width is twice the aircraft's altitude in metres.
-; At the map's starting latitude, each zoom level halves the tile width.
 
 (: distance-to-point (DegreeCoordinate DegreeCoordinate -> Number))
 ; calculates the distance in meters using Haversine formula
@@ -167,28 +162,32 @@
                            (define Earth-radius 6371000)]
                      (* Earth-radius c)))
 
-(: has_aircraft_arrived? (DegreeCoordinate DegreeCoordinate Number -> Boolean))
+(: has-aircraft-arrived? (DegreeCoordinate DegreeCoordinate Number -> Boolean))
 ; determines whether the aircraft has reached a certain
 ; radial distance from a certain point
 
-(define (has_aircraft_arrived? a b r)
-(not (> (- (distance-to-point a b) r) 0)))
+(define (has-aircraft-arrived? a b r)
+  (<= (distance-to-point a b) r))
 
+(: altitude->zoom (Number -> Integer))
+; Treat the single map tile as a 90-degree downward view over flat ground,
+; so its target width is twice the aircraft's altitude in metres.
+; At the map's starting latitude, each zoom level halves the tile width.
 (define (altitude->zoom altitude)
   (local [(define ground-width (* 2 (max 1 altitude)))
           (define zoom (log (/ CIRCUMFERENCE-AT-ORIGIN ground-width) 2))]
     (exact-round (max 0 (min 19 zoom)))))
 
 (provide MAP-ORIGIN)
-(provide deg_coordinates->tile)
+(provide deg-coordinates->tile)
 (provide altitude->zoom)
 (provide position->tile-url)
-(provide add_marker_to_map distance->degree-coord)
+(provide add-marker-to-map distance->degree-coord)
 (provide coordinates->tile-columns get-tile-pixel-remainder)
 (provide coordinates->tile-columns-raw)
-(provide has_aircraft_arrived?)
+(provide has-aircraft-arrived?)
 
-; Note on AI for mapping.rkt and map_point_picker.rkt.
+; Note on AI for mapping.rkt and map-point-picker.rkt.
 ; I used Claude Pro and ChatGpt to 
 ; perform the following operations:
 ; - automate repetitive tasks (like filling 6 test
@@ -202,8 +201,8 @@
 ;   it my code so it could understand the next steps)
 ; - to understand why the zooming bug of the center
 ;   coordinates was happening
-; - in the late stages, to debug functions in map_point_picker.rkt
-;   and to detect whether the issues were in launcher_menu.rkt or not.
+; - in the late stages, to debug functions in map-point-picker.rkt
+;   and to detect whether the issues were in launcher-menu.rkt or not.
 ; - gather all tests to put them in test.rkt.
 ;   [Edoardo Fiorini]
 

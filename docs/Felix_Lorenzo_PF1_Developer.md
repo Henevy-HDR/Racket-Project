@@ -2,8 +2,7 @@
 
 **Instrument-Based Interactive Flight Simulator**  
 Programming Fundamentals 1  Fall 2026  Università della Svizzera italiana  
-**Authors:** Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini  
-**Scope:** Main branch.
+**Authors:** Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini
 
 ## 1. Overview and architecture
 
@@ -41,11 +40,11 @@ Defines shared data types. `Aircraft` holds changing flight state, including pos
 
 ### `mapping.rkt`
 
-`distance->degree-coord` converts local displacement into geographical coordinates. `coordinates->tile-columns` identifies a Web Mercator tile; `get-url` assembles its OpenStreetMap URL. `deg_coordinates->tile` downloads the image, `get-tile-pixel-remainder` calculates a point's offset within the 256 × 256 pixel tile, and `add_marker_to_map` places the rotated aircraft marker. `altitude->zoom` adjusts zoom using simulated altitude. `distance-to-point` calculates great-circle distance in metres; `has_aircraft_arrived?` checks whether a point lies within the destination radius.
+`distance->degree-coord` converts local displacement into geographical coordinates. `coordinates->tile-columns` identifies a Web Mercator tile; `get-url` assembles its OpenStreetMap URL. `deg-coordinates->tile` downloads the image, `get-tile-pixel-remainder` calculates a point's offset within the 256 × 256 pixel tile, and `add-marker-to-map` places the rotated aircraft marker. `altitude->zoom` adjusts zoom using simulated altitude. `distance-to-point` calculates great-circle distance in metres; `has-aircraft-arrived?` checks whether a point lies within the destination radius.
 
-### `map_point_picker.rkt`
+### `map-point-picker.rkt`
 
-Manages independent departure and destination selections, map centers and zoom levels. `handle-mouse` converts a clicked tile position into geographical coordinates. `handle-key` uses `move-view` and `shift_point` to pan with the arrow keys and change zoom with **+/-** (0–19). The center can move without changing the selected endpoint. Pressing **C** switches the map controlled by the keyboard.
+Manages independent departure and destination selections, map centers and zoom levels. `handle-mouse` converts a clicked tile position into geographical coordinates. `handle-key` uses `move-view` and `shift-point` to pan with the arrow keys and change zoom with **+/-** (0–19). The center can move without changing the selected endpoint. Pressing **C** switches the map controlled by the keyboard.
 
 ### Asynchronous map downloads
 
@@ -61,11 +60,11 @@ Combines sky, clouds, rain streaks and windshield effects through `render-windsh
 
 Defines cockpit artwork and functions drawing instruments from current flight values. `render-yoke` rotates the wheel; `render-throttle` positions its handle. `render-compass`, `render-altimeter`, `render-airspeed` and `render-vspeed` update readings; `render-horizon` displays pitch and roll. `compose-cockpit-over` positions instrument images, cockpit frame and supplied map. `COCKPIT-PREVIEW` demonstrates the layout. Rendering does not modify aircraft state.
 
-### `cloud_animations.rkt`
+### `cloud-animations.rkt`
 
 `start-cloud-world` initializes the animation state. `cloud-animation-tick` advances existing clouds and spawns groups at random intervals. Groups contain one cloud or two matching clouds, growing as they move outward. `draw-cloud-layer` produces the cloud image; `run-cloud-animation` starts a standalone preview.
 
-### `windshield_rain.rkt`
+### `windshield-rain.rkt`
 
 `start-windshield` initializes rain state. `windshield-tick` moves, creates and removes droplets and applies wiper clearing. `windshield-key` handles controls. `draw-windshield-and-drop` draws droplets and wipers; `draw-windshield` adds the cloudy sky and rain streaks for the standalone preview started by `run-windshield`.
 
@@ -74,11 +73,11 @@ Defines cockpit artwork and functions drawing instruments from current flight va
 - `crash.rkt`: `advance-crash` and `draw-crash` animate impact over the frozen cockpit and display game over.
 - `completion.rkt`: `start-completion`, `advance-completion` and `draw-completion` manage the successful-landing celebration and fireworks.
 - `crash-audio.rkt` and `completion-audio.rkt`: start bundled crash and victory audio asynchronously on scene transitions.
-- `terrain.rkt`: compatibility interface; returns the sky unchanged and performs no elevation downloads in the main branch.
+- `terrain.rkt`: placeholder interface for 3D scenery; returns the sky unchanged and performs no elevation downloads.
 
 ## 5. Testing
 
-`test.rkt` collects automated checks for physics, controls, mapping, landing, rendering and scene transitions. Animation modules also contain local checks. `check-expect` compares expected results; `check-within` permits numerical tolerances. Offline map fixtures support repeatable checks without network downloads. Run `raco test source/test.rkt` from the repository root.
+`test.rkt` collects automated checks for physics, controls, mapping, landing, rendering and scene transitions. `windshield-rain.rkt` and `map-point-picker.rkt` also keep a few local examples. `check-expect` compares expected results; `check-within` permits numerical tolerances. Offline map fixtures support repeatable checks without network downloads. Run `raco test source/test.rkt` from the repository root.
 
 ## 6. Libraries and language
 
@@ -90,8 +89,7 @@ Defines cockpit artwork and functions drawing instruments from current flight va
 | `sludges` | Course support library for typed signatures and data definitions. |
 | `racket/promise` | Asynchronous tile downloads. |
 | `racket/gui/base`, `racket/runtime-path` | Audio playback and resource paths. |
-| `racket/base` | Exception handling and test utilities. |
+| `racket/base` (only `with-handlers`, `exn:fail?`, `getenv`, `displayln`) | Catching failed menu downloads; optional live-map tests. |
 | `racket/private/reqprov`, `rackunit` | Selective imports and access to private functions for testing. |
-| `net/url`, `json` | Imports retained for the unused elevation API integration. |
 
 The project uses Racket 9.3 [CS], primarily Advanced Student Language (ASL). `physics.rkt` and `render.rkt` use Intermediate Student with Lambda (ISL+). Both use the course Sludges support library.

@@ -207,7 +207,7 @@ It uses a simplified force model with constant air density, illustrative coeffic
 
 **42. How does the route picker turn a click into a geographic position?**
 
-The click has a position in the window. The menu subtracts the route panel’s top-left corner and divides by the panel side length to get fractions across and down the displayed tile. `tile-point` uses those fractions, the tile indices, and zoom to invert Web Mercator. [Map picker](source/map_point_picker.rkt)
+The click has a position in the window. The menu subtracts the route panel’s top-left corner and divides by the panel side length to get fractions across and down the displayed tile. `tile-point` uses those fractions, the tile indices, and zoom to invert Web Mercator. [Map picker](source/map-point-picker.rkt)
 
 **43. How does flight position become longitude and latitude?**
 
@@ -251,7 +251,7 @@ The cloud state holds cloud instances and a waiting time. Each active tick advan
 
 **53. What does pressing V really change?**
 
-It toggles the wiper switch in `Windshield`. Later ticks move the blades and remove droplets or trail points crossed by their sweep. Switching off lets the blades complete their sweep and park. Aircraft throttle and flight controls are unaffected. [Windshield](source/windshield_rain.rkt)
+It toggles the wiper switch in `Windshield`. Later ticks move the blades and remove droplets or trail points crossed by their sweep. Switching off lets the blades complete their sweep and park. Aircraft throttle and flight controls are unaffected. [Windshield](source/windshield-rain.rkt)
 
 ## Sandbox terrain and the renderer
 

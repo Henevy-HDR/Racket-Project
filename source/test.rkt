@@ -3,7 +3,7 @@
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname test) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: test.rkt
 ; Date: 12 Nov
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: runs the flight simulator's existing checks.
 
 
@@ -17,17 +17,17 @@
 (require "controls.rkt")
 (require "cockpit-instruments.rkt")
 (require "render.rkt")
-(require "cloud_animations.rkt")
-(require "windshield_rain.rkt")
+(require "cloud-animations.rkt")
+(require "windshield-rain.rkt")
 (require "crash.rkt")
 (require "launcher-menu.rkt")
-(require (only-in "map_point_picker.rkt"
+(require (only-in "map-point-picker.rkt"
                   pick-points-takeoff pick-points-landing))
 (require "mapping.rkt")
-(require/expose "mapping.rkt" (get-url load-tile-from-url airplane_marker distance-to-point))
-(require/expose "map_point_picker.rkt"
-  (make-pick-points tile_and_remainder->deg_coord handle-mouse
-   move-view shift_point change-editing-point))
+(require/expose "mapping.rkt" (get-url load-tile-from-url airplane-marker distance-to-point))
+(require/expose "map-point-picker.rkt"
+  (make-pick-points tile-and-remainder->deg-coord handle-mouse
+   move-view shift-point change-editing-point))
 (require (rename-in "main.rkt" [DT FLIGHT-DT]))
 
 ;; Import the private definitions used directly by the original checks.
@@ -52,11 +52,11 @@
    WHEEL THROTTLE COMPASS ALTIMETER AIRSPEED VERTICAL-SPEED HORIZON
    throttle compass altimeter airspeed vertical-speed horizon cockpit))
 
-(require/expose "cloud_animations.rkt"
+(require/expose "cloud-animations.rkt"
   (make-moving-cloud moving-cloud-age moving-cloud-x cloud-scale-at
    make-cloud-group advance-cloud make-cloud-world))
 
-(require/expose "windshield_rain.rkt"
+(require/expose "windshield-rain.rkt"
   (make-windshield windshield-beads wiper-angle
    make-raindrop advance-drop drop-visible? wipe-drops))
 
@@ -77,7 +77,7 @@
 (require "completion.rkt")
 (require/expose "completion.rkt" (completion-tick completion-cockpit COMPLETION-END
                                    fade make-firework draw-firework))
-(require/expose "cloud_animations.rkt" (choose-cloud-kind choose-cloud-side random-cloud-wait
+(require/expose "cloud-animations.rkt" (choose-cloud-kind choose-cloud-side random-cloud-wait
                                          random-cloud-group cloud-progress cloud-exit-progress
                                          cloud-active? moving-cloud-image cloud cloud-defined
                                          canvas canvas-width canvas-height draw-one-cloud))
@@ -92,15 +92,15 @@
 (require/expose "launcher-menu.rkt" (option-position menu-route-square render-route-tile
                                       menu-download with-menu-map ensure-download same-map-view?
                                       menu-foreground-at-size))
-(require/expose "windshield_rain.rkt" (wiped-by? wipers-moving? draw-wipers))
+(require/expose "windshield-rain.rkt" (wiped-by? wipers-moving? draw-wipers))
 (require/expose "crash.rkt" (paint-flames flame-shape))
 
-;; Added for the examples copied from windshield_rain.rkt.
-(require/expose "windshield_rain.rkt"
+;; Added for the examples copied from windshield-rain.rkt.
+(require/expose "windshield-rain.rkt"
   (new-drop draw-one-drop draw-one-wiper drop-image wiper-image rain-streak))
 
-;; Added for the examples copied from cloud_animations.rkt.
-(require/expose "cloud_animations.rkt" (end-age min-wait max-wait day-canvas))
+;; Added for the examples copied from cloud-animations.rkt.
+(require/expose "cloud-animations.rkt" (end-age min-wait max-wait day-canvas))
 
 ;; PHYSICS ENGINE (physics.rkt)
 
@@ -595,18 +595,6 @@
        (aircraft-airspeed START)))
  #true)
 
-
-; 5. RESULTS
-
-(list
- (list "Full throttle speed" (aircraft-airspeed FULL))
- (list "Idle speed" (aircraft-airspeed IDLE))
- (list "Climb altitude" (aircraft-altitude CLIMB))
- (list "Dive altitude" (aircraft-altitude DIVE))
- (list "Right heading" (aircraft-heading RIGHT))
- (list "Left heading" (aircraft-heading LEFT))
- (list "Stalled vertical speed" (aircraft-vspeed STALLED)))
-
 ;; AIRCRAFT CONTROLS (controls.rkt)
 
 ;; Examples of each structured input type; nonzero fields expose accidental edits.
@@ -835,7 +823,7 @@
 (check-expect (image-width (render-cockpit-to-fit AIRCRAFT-LEVEL 1920 1080 map-area)) 1920)
 (check-expect (image-height (render-cockpit-to-fit AIRCRAFT-LEVEL 1440 900 map-area)) 900)
 
-;; CLOUD ANIMATION (cloud_animations.rkt)
+;; CLOUD ANIMATION (cloud-animations.rkt)
 ;; Matching examples were moved to the marked MovingCloud/CloudWorld section below.
 
 (define example-left-cloud (make-moving-cloud "cloud" -1 0))
@@ -844,7 +832,7 @@
 (check-expect (cloud-animation-tick (make-cloud-world empty 10))
               (make-cloud-world empty 9))
 
-;; WINDSHIELD WATER AND WIPER DEMO (windshield_rain.rkt)
+;; WINDSHIELD WATER AND WIPER DEMO (windshield-rain.rkt)
 ;; Four matching examples were moved to the marked rain sections below.
 
 (check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #false 0))) 8)
@@ -911,102 +899,102 @@
     (displayln "Mapping tests: live OpenStreetMap fetches enabled.")
     (displayln "Mapping tests: offline fixtures; no live tile downloads (PF1_LIVE_MAP_TESTS=1 to enable)."))
     
-; ===== Shared test coordinates (used by both mapping.rkt and map_point_picker.rkt tests) =====
+; ===== Shared test coordinates (used by both mapping.rkt and map-point-picker.rkt tests) =====
 
-(define LUGANO_coord (make-degree-coordinate 8.9600 46.0101))
-(define ZURICH_coord (make-degree-coordinate 8.5417 47.3769))
-(define ROME_coord (make-degree-coordinate 12.4964 41.9028))
-(define NEWYORK_coord (make-degree-coordinate -74.0060 40.7128))
-(define MOSCOW_coord (make-degree-coordinate 37.6173 55.7558))
-(define MANILA_coord (make-degree-coordinate 120.9842 14.5995))
+(define LUGANO-COORD (make-degree-coordinate 8.9600 46.0101))
+(define ZURICH-COORD (make-degree-coordinate 8.5417 47.3769))
+(define ROME-COORD (make-degree-coordinate 12.4964 41.9028))
+(define NEW-YORK-COORD (make-degree-coordinate -74.0060 40.7128))
+(define MOSCOW-COORD (make-degree-coordinate 37.6173 55.7558))
+(define MANILA-COORD (make-degree-coordinate 120.9842 14.5995))
 
 ; ===== mapping.rkt tests =====
 
-(define DISTANCE_1 (make-Position 394 -9029 0))
-(define DISTANCE_2 (make-Position 15 196 359))
-(define DISTANCE_3 (make-Position -803 30 22))
-(define DISTANCE_4 (make-Position 0 0 0))
-(define DISTANCE_5 (make-Position 399339 -193847 68))
-(define DISTANCE_6 (make-Position 0 -1 11))
+(define DISTANCE-1 (make-Position 394 -9029 0))
+(define DISTANCE-2 (make-Position 15 196 359))
+(define DISTANCE-3 (make-Position -803 30 22))
+(define DISTANCE-4 (make-Position 0 0 0))
+(define DISTANCE-5 (make-Position 399339 -193847 68))
+(define DISTANCE-6 (make-Position 0 -1 11))
 
 ; Check absolute coordinate error within 0.000001 degrees.
-(check-within (distance->degree-coord DISTANCE_1 LUGANO_coord) (make-degree-coordinate 8.965096019 45.928991484) 0.000001)
-(check-within (distance->degree-coord DISTANCE_2 ZURICH_coord) (make-degree-coordinate 8.541898984 47.378660690) 0.000001)
-(check-within (distance->degree-coord DISTANCE_3 ROME_coord) (make-degree-coordinate 12.486708151 41.903069493) 0.000001)
-(check-within (distance->degree-coord DISTANCE_4 NEWYORK_coord) (make-degree-coordinate -74.006000000 40.712800000) 0.000001)
-(check-within (distance->degree-coord DISTANCE_5 MOSCOW_coord) (make-degree-coordinate 43.992226953 54.014450737) 0.000001)
-(check-within (distance->degree-coord DISTANCE_6 MANILA_coord) (make-degree-coordinate 120.984200000 14.599491017) 0.000001)
+(check-within (distance->degree-coord DISTANCE-1 LUGANO-COORD) (make-degree-coordinate 8.965096019 45.928991484) 0.000001)
+(check-within (distance->degree-coord DISTANCE-2 ZURICH-COORD) (make-degree-coordinate 8.541898984 47.378660690) 0.000001)
+(check-within (distance->degree-coord DISTANCE-3 ROME-COORD) (make-degree-coordinate 12.486708151 41.903069493) 0.000001)
+(check-within (distance->degree-coord DISTANCE-4 NEW-YORK-COORD) (make-degree-coordinate -74.006000000 40.712800000) 0.000001)
+(check-within (distance->degree-coord DISTANCE-5 MOSCOW-COORD) (make-degree-coordinate 43.992226953 54.014450737) 0.000001)
+(check-within (distance->degree-coord DISTANCE-6 MANILA-COORD) (make-degree-coordinate 120.984200000 14.599491017) 0.000001)
 
-(define ZOOM_1 7)
-(define ZOOM_2 19)
-(define ZOOM_3 2)
-(define ZOOM_4 12)
-(define ZOOM_5 8)
-(define ZOOM_6 16)
+(define MAP-ZOOM-1 7)
+(define MAP-ZOOM-2 19)
+(define MAP-ZOOM-3 2)
+(define MAP-ZOOM-4 12)
+(define MAP-ZOOM-5 8)
+(define MAP-ZOOM-6 16)
 
-(check-expect (coordinates->tile-columns LUGANO_coord ZOOM_1) (make-posn 67 45))
-(check-expect (coordinates->tile-columns ZURICH_coord ZOOM_2) (make-posn 274583 183598))
-(check-expect (coordinates->tile-columns ROME_coord ZOOM_3) (make-posn 2 1))
-(check-expect (coordinates->tile-columns NEWYORK_coord ZOOM_4) (make-posn 1205 1540))
-(check-expect (coordinates->tile-columns MOSCOW_coord ZOOM_5) (make-posn 154 80))
-(check-expect (coordinates->tile-columns MANILA_coord ZOOM_6) (make-posn 54792 30081))
+(check-expect (coordinates->tile-columns LUGANO-COORD MAP-ZOOM-1) (make-posn 67 45))
+(check-expect (coordinates->tile-columns ZURICH-COORD MAP-ZOOM-2) (make-posn 274583 183598))
+(check-expect (coordinates->tile-columns ROME-COORD MAP-ZOOM-3) (make-posn 2 1))
+(check-expect (coordinates->tile-columns NEW-YORK-COORD MAP-ZOOM-4) (make-posn 1205 1540))
+(check-expect (coordinates->tile-columns MOSCOW-COORD MAP-ZOOM-5) (make-posn 154 80))
+(check-expect (coordinates->tile-columns MANILA-COORD MAP-ZOOM-6) (make-posn 54792 30081))
 
-(check-within (coordinates->tile-columns-raw LUGANO_coord ZOOM_1) (make-posn 67.185777778 45.532337291) 0.000001)
-(check-within (coordinates->tile-columns-raw ZURICH_coord ZOOM_2) (make-posn 274583.752248889 183598.138922324) 0.000001)
-(check-within (coordinates->tile-columns-raw ROME_coord ZOOM_3) (make-posn 2.138848889 1.486320318) 0.000001)
-(check-within (coordinates->tile-columns-raw NEWYORK_coord ZOOM_4) (make-posn 1205.976177778 1540.017349665) 0.000001)
-(check-within (coordinates->tile-columns-raw MOSCOW_coord ZOOM_5) (make-posn 154.750080000 80.026257867) 0.000001)
-(check-within (coordinates->tile-columns-raw MANILA_coord ZOOM_6) (make-posn 54792.501475556 30081.005911198) 0.000001)
+(check-within (coordinates->tile-columns-raw LUGANO-COORD MAP-ZOOM-1) (make-posn 67.185777778 45.532337291) 0.000001)
+(check-within (coordinates->tile-columns-raw ZURICH-COORD MAP-ZOOM-2) (make-posn 274583.752248889 183598.138922324) 0.000001)
+(check-within (coordinates->tile-columns-raw ROME-COORD MAP-ZOOM-3) (make-posn 2.138848889 1.486320318) 0.000001)
+(check-within (coordinates->tile-columns-raw NEW-YORK-COORD MAP-ZOOM-4) (make-posn 1205.976177778 1540.017349665) 0.000001)
+(check-within (coordinates->tile-columns-raw MOSCOW-COORD MAP-ZOOM-5) (make-posn 154.750080000 80.026257867) 0.000001)
+(check-within (coordinates->tile-columns-raw MANILA-COORD MAP-ZOOM-6) (make-posn 54792.501475556 30081.005911198) 0.000001)
 
-(define TILE_COLS_LUGANO (make-posn 67 45))
-(define TILE_COLS_ZURICH (make-posn 274583 183598))
-(define TILE_COLS_ROME (make-posn 2 1))
-(define TILE_COLS_NEWYORK (make-posn 1205 1540))
-(define TILE_COLS_MOSCOW (make-posn 154 80))
-(define TILE_COLS_MANILA (make-posn 54792 30081))
+(define TILE-COLS-LUGANO (make-posn 67 45))
+(define TILE-COLS-ZURICH (make-posn 274583 183598))
+(define TILE-COLS-ROME (make-posn 2 1))
+(define TILE-COLS-NEW-YORK (make-posn 1205 1540))
+(define TILE-COLS-MOSCOW (make-posn 154 80))
+(define TILE-COLS-MANILA (make-posn 54792 30081))
 
-(check-expect (get-url TILE_COLS_LUGANO 7)
+(check-expect (get-url TILE-COLS-LUGANO 7)
               "https://tile.openstreetmap.org/7/67/45.png")
 
-(check-expect (get-url TILE_COLS_ZURICH 19)
+(check-expect (get-url TILE-COLS-ZURICH 19)
               "https://tile.openstreetmap.org/19/274583/183598.png")
 
-(check-expect (get-url TILE_COLS_ROME 2)
+(check-expect (get-url TILE-COLS-ROME 2)
               "https://tile.openstreetmap.org/2/2/1.png")
 
-(check-expect (get-url TILE_COLS_NEWYORK 12)
+(check-expect (get-url TILE-COLS-NEW-YORK 12)
               "https://tile.openstreetmap.org/12/1205/1540.png")
 
-(check-expect (get-url TILE_COLS_MOSCOW 8)
+(check-expect (get-url TILE-COLS-MOSCOW 8)
               "https://tile.openstreetmap.org/8/154/80.png")
-(check-expect (get-url TILE_COLS_MANILA 16)
+(check-expect (get-url TILE-COLS-MANILA 16)
               "https://tile.openstreetmap.org/16/54792/30081.png")
 
-(define DISTANCE_7 (make-Position 0 0 0))
-(define DISTANCE_8 (make-Position 2949 -220 19))
-(define DISTANCE_9 (make-Position 96 12 344))
-(define DISTANCE_10 (make-Position -102039 49494 0))
-(define DISTANCE_11 (make-Position 69287 -3910 229))
-(define DISTANCE_12 (make-Position -39 293 3))
+(define DISTANCE-7 (make-Position 0 0 0))
+(define DISTANCE-8 (make-Position 2949 -220 19))
+(define DISTANCE-9 (make-Position 96 12 344))
+(define DISTANCE-10 (make-Position -102039 49494 0))
+(define DISTANCE-11 (make-Position 69287 -3910 229))
+(define DISTANCE-12 (make-Position -39 293 3))
 
-(define URL_1 "https://tile.openstreetmap.org/7/67/45.png")
-(define URL_2 "https://tile.openstreetmap.org/19/274640/183602.png")
-(define URL_3 "https://tile.openstreetmap.org/2/2/1.png")
-(define URL_4 "https://tile.openstreetmap.org/12/1192/1533.png")
-(define URL_5 "https://tile.openstreetmap.org/8/155/80.png")
-(define URL_6 "https://tile.openstreetmap.org/16/54792/30080.png")
+(define URL-1 "https://tile.openstreetmap.org/7/67/45.png")
+(define URL-2 "https://tile.openstreetmap.org/19/274640/183602.png")
+(define URL-3 "https://tile.openstreetmap.org/2/2/1.png")
+(define URL-4 "https://tile.openstreetmap.org/12/1192/1533.png")
+(define URL-5 "https://tile.openstreetmap.org/8/155/80.png")
+(define URL-6 "https://tile.openstreetmap.org/16/54792/30080.png")
 
-(check-expect (position->tile-url DISTANCE_7 LUGANO_coord 7) URL_1)
+(check-expect (position->tile-url DISTANCE-7 LUGANO-COORD 7) URL-1)
 
-(check-expect (position->tile-url DISTANCE_8 ZURICH_coord 19) URL_2)
+(check-expect (position->tile-url DISTANCE-8 ZURICH-COORD 19) URL-2)
 
-(check-expect (position->tile-url DISTANCE_9 ROME_coord 2) URL_3)
+(check-expect (position->tile-url DISTANCE-9 ROME-COORD 2) URL-3)
 
-(check-expect (position->tile-url DISTANCE_10 NEWYORK_coord 12) URL_4)
+(check-expect (position->tile-url DISTANCE-10 NEW-YORK-COORD 12) URL-4)
 
-(check-expect (position->tile-url DISTANCE_11 MOSCOW_coord 8) URL_5)
+(check-expect (position->tile-url DISTANCE-11 MOSCOW-COORD 8) URL-5)
 
-(check-expect (position->tile-url DISTANCE_12 MANILA_coord 16) URL_6)
+(check-expect (position->tile-url DISTANCE-12 MANILA-COORD 16) URL-6)
 
 ;; Test the renderer with local 256x256 images by default. In live mode,
 ;; each URL is fetched once and the same image is reused by the marker tests.
@@ -1016,95 +1004,95 @@
       (load-tile-from-url url)
       (square 256 "solid" color)))
 
-(define TILE_1 (mapping-test-tile URL_1 "white"))
-(define TILE_2 (mapping-test-tile URL_2 "lightgray"))
-(define TILE_3 (mapping-test-tile URL_3 "lightblue"))
-(define TILE_4 (mapping-test-tile URL_4 "lightgreen"))
-(define TILE_5 (mapping-test-tile URL_5 "wheat"))
-(define TILE_6 (mapping-test-tile URL_6 "pink"))
+(define TILE-IMAGE-1 (mapping-test-tile URL-1 "white"))
+(define TILE-IMAGE-2 (mapping-test-tile URL-2 "lightgray"))
+(define TILE-IMAGE-3 (mapping-test-tile URL-3 "lightblue"))
+(define TILE-IMAGE-4 (mapping-test-tile URL-4 "lightgreen"))
+(define TILE-IMAGE-5 (mapping-test-tile URL-5 "wheat"))
+(define TILE-IMAGE-6 (mapping-test-tile URL-6 "pink"))
 
 ; Checking whether the image has the expected
 ; dimensions (256x256px)
-(check-expect (make-posn (image-width TILE_1) (image-height TILE_1))
+(check-expect (make-posn (image-width TILE-IMAGE-1) (image-height TILE-IMAGE-1))
               (make-posn 256 256))
-(check-expect (make-posn (image-width TILE_2) (image-height TILE_2))
+(check-expect (make-posn (image-width TILE-IMAGE-2) (image-height TILE-IMAGE-2))
               (make-posn 256 256))
-(check-expect (make-posn (image-width TILE_3) (image-height TILE_3))
+(check-expect (make-posn (image-width TILE-IMAGE-3) (image-height TILE-IMAGE-3))
               (make-posn 256 256))
-(check-expect (make-posn (image-width TILE_4) (image-height TILE_4))
+(check-expect (make-posn (image-width TILE-IMAGE-4) (image-height TILE-IMAGE-4))
               (make-posn 256 256))
-(check-expect (make-posn (image-width TILE_5) (image-height TILE_5))
+(check-expect (make-posn (image-width TILE-IMAGE-5) (image-height TILE-IMAGE-5))
               (make-posn 256 256))
-(check-expect (make-posn (image-width TILE_6) (image-height TILE_6))
+(check-expect (make-posn (image-width TILE-IMAGE-6) (image-height TILE-IMAGE-6))
               (make-posn 256 256))
 
 ;; Original direct image comparisons are intentionally disabled: two requests
 ;; for the same live map tile can return different pixels as the map changes.
 ;; Do not enable these in the offline suite. URL and marker checks above/below
 ;; remain deterministic; live mode checks the downloaded image dimensions.
-;(check-expect (deg_coordinates->tile DISTANCE_7 LUGANO_coord 7) TILE_1)
-;(check-expect (deg_coordinates->tile DISTANCE_8 ZURICH_coord 19) TILE_2)
-;(check-expect (deg_coordinates->tile DISTANCE_9 ROME_coord 2) TILE_3)
-;(check-expect (deg_coordinates->tile DISTANCE_10 NEWYORK_coord 12) TILE_4)
-;(check-expect (deg_coordinates->tile DISTANCE_11 MOSCOW_coord 8) TILE_5)
-;(check-expect (deg_coordinates->tile DISTANCE_12 MANILA_coord 16) TILE_6)
+;(check-expect (deg-coordinates->tile DISTANCE-7 LUGANO-COORD 7) TILE-IMAGE-1)
+;(check-expect (deg-coordinates->tile DISTANCE-8 ZURICH-COORD 19) TILE-IMAGE-2)
+;(check-expect (deg-coordinates->tile DISTANCE-9 ROME-COORD 2) TILE-IMAGE-3)
+;(check-expect (deg-coordinates->tile DISTANCE-10 NEW-YORK-COORD 12) TILE-IMAGE-4)
+;(check-expect (deg-coordinates->tile DISTANCE-11 MOSCOW-COORD 8) TILE-IMAGE-5)
+;(check-expect (deg-coordinates->tile DISTANCE-12 MANILA-COORD 16) TILE-IMAGE-6)
 
-(check-within (get-tile-pixel-remainder LUGANO_coord 7)
+(check-within (get-tile-pixel-remainder LUGANO-COORD 7)
               (make-posn 47.559111 136.278346) 0.001)
 
-(check-within (get-tile-pixel-remainder ZURICH_coord 19)
+(check-within (get-tile-pixel-remainder ZURICH-COORD 19)
               (make-posn 192.575716 35.564115) 0.001)
 
-(check-within (get-tile-pixel-remainder ROME_coord 2)
+(check-within (get-tile-pixel-remainder ROME-COORD 2)
               (make-posn 35.545316 124.498001) 0.001)
 
-(check-within (get-tile-pixel-remainder NEWYORK_coord 12)
+(check-within (get-tile-pixel-remainder NEW-YORK-COORD 12)
               (make-posn 249.901511 4.441514) 0.001)
 
-(check-within (get-tile-pixel-remainder MOSCOW_coord 8)
+(check-within (get-tile-pixel-remainder MOSCOW-COORD 8)
               (make-posn 192.020480 6.722014) 0.001)
 
-(check-within (get-tile-pixel-remainder MANILA_coord 16)
+(check-within (get-tile-pixel-remainder MANILA-COORD 16)
               (make-posn 128.377742 1.513267) 0.001)
 
-(define HEADING_1 0)
-(define HEADING_2 90)
-(define HEADING_3 -123.79999)
-(define HEADING_4 264)
-(define HEADING_5 0.02929289)
-(define HEADING_6 36.97)
+(define HEADING-1 0)
+(define HEADING-2 90)
+(define HEADING-3 -123.79999)
+(define HEADING-4 264)
+(define HEADING-5 0.02929289)
+(define HEADING-6 36.97)
 
-(define PIXEL_OFFSET_1 (make-posn 47.559111 136.278346))
-(define PIXEL_OFFSET_2 (make-posn 192.575716 35.564115))
-(define PIXEL_OFFSET_3 (make-posn 35.545316 124.498001))
-(define PIXEL_OFFSET_4 (make-posn 249.901511 4.441514))
-(define PIXEL_OFFSET_5 (make-posn 192.020480 6.722014))
-(define PIXEL_OFFSET_6 (make-posn 128.377742 1.513267))
+(define PIXEL-OFFSET-1 (make-posn 47.559111 136.278346))
+(define PIXEL-OFFSET-2 (make-posn 192.575716 35.564115))
+(define PIXEL-OFFSET-3 (make-posn 35.545316 124.498001))
+(define PIXEL-OFFSET-4 (make-posn 249.901511 4.441514))
+(define PIXEL-OFFSET-5 (make-posn 192.020480 6.722014))
+(define PIXEL-OFFSET-6 (make-posn 128.377742 1.513267))
 
-(define MARKED_IMAGE_1 (place-image (rotate HEADING_1 airplane_marker)
-                                   (posn-x PIXEL_OFFSET_1) (posn-y PIXEL_OFFSET_1) TILE_1))
+(define MARKED-IMAGE-1 (place-image (rotate HEADING-1 airplane-marker)
+                                   (posn-x PIXEL-OFFSET-1) (posn-y PIXEL-OFFSET-1) TILE-IMAGE-1))
 
-(define MARKED_IMAGE_2 (place-image (rotate HEADING_2 airplane_marker)
-                                   (posn-x PIXEL_OFFSET_2) (posn-y PIXEL_OFFSET_2) TILE_2))
+(define MARKED-IMAGE-2 (place-image (rotate HEADING-2 airplane-marker)
+                                   (posn-x PIXEL-OFFSET-2) (posn-y PIXEL-OFFSET-2) TILE-IMAGE-2))
 
-(define MARKED_IMAGE_3 (place-image (rotate HEADING_3 airplane_marker)
-                                   (posn-x PIXEL_OFFSET_3) (posn-y PIXEL_OFFSET_3) TILE_3))
+(define MARKED-IMAGE-3 (place-image (rotate HEADING-3 airplane-marker)
+                                   (posn-x PIXEL-OFFSET-3) (posn-y PIXEL-OFFSET-3) TILE-IMAGE-3))
 
-(define MARKED_IMAGE_4 (place-image (rotate HEADING_4 airplane_marker)
-                                   (posn-x PIXEL_OFFSET_4) (posn-y PIXEL_OFFSET_4) TILE_4))
+(define MARKED-IMAGE-4 (place-image (rotate HEADING-4 airplane-marker)
+                                   (posn-x PIXEL-OFFSET-4) (posn-y PIXEL-OFFSET-4) TILE-IMAGE-4))
 
-(define MARKED_IMAGE_5 (place-image (rotate HEADING_5 airplane_marker)
-                                   (posn-x PIXEL_OFFSET_5) (posn-y PIXEL_OFFSET_5) TILE_5))
+(define MARKED-IMAGE-5 (place-image (rotate HEADING-5 airplane-marker)
+                                   (posn-x PIXEL-OFFSET-5) (posn-y PIXEL-OFFSET-5) TILE-IMAGE-5))
 
-(define MARKED_IMAGE_6 (place-image (rotate HEADING_6 airplane_marker)
-                                   (posn-x PIXEL_OFFSET_6) (posn-y PIXEL_OFFSET_6) TILE_6))
+(define MARKED-IMAGE-6 (place-image (rotate HEADING-6 airplane-marker)
+                                   (posn-x PIXEL-OFFSET-6) (posn-y PIXEL-OFFSET-6) TILE-IMAGE-6))
 
-(check-expect (add_marker_to_map LUGANO_coord HEADING_1 7 TILE_1) MARKED_IMAGE_1)
-(check-expect (add_marker_to_map ZURICH_coord HEADING_2 19 TILE_2) MARKED_IMAGE_2)
-(check-expect (add_marker_to_map ROME_coord HEADING_3 2 TILE_3) MARKED_IMAGE_3)
-(check-expect (add_marker_to_map NEWYORK_coord HEADING_4 12 TILE_4) MARKED_IMAGE_4)
-(check-expect (add_marker_to_map MOSCOW_coord HEADING_5 8 TILE_5) MARKED_IMAGE_5)
-(check-expect (add_marker_to_map MANILA_coord HEADING_6 16 TILE_6) MARKED_IMAGE_6)
+(check-expect (add-marker-to-map LUGANO-COORD HEADING-1 7 TILE-IMAGE-1) MARKED-IMAGE-1)
+(check-expect (add-marker-to-map ZURICH-COORD HEADING-2 19 TILE-IMAGE-2) MARKED-IMAGE-2)
+(check-expect (add-marker-to-map ROME-COORD HEADING-3 2 TILE-IMAGE-3) MARKED-IMAGE-3)
+(check-expect (add-marker-to-map NEW-YORK-COORD HEADING-4 12 TILE-IMAGE-4) MARKED-IMAGE-4)
+(check-expect (add-marker-to-map MOSCOW-COORD HEADING-5 8 TILE-IMAGE-5) MARKED-IMAGE-5)
+(check-expect (add-marker-to-map MANILA-COORD HEADING-6 16 TILE-IMAGE-6) MARKED-IMAGE-6)
 
 (check-expect (altitude->zoom 1933) 13)
 (check-expect (altitude->zoom 20004) 9)
@@ -1125,16 +1113,16 @@
                                   (make-degree-coordinate -63.12 50.9))
               11078264 2000)
 
-(check-expect (has_aircraft_arrived? (make-degree-coordinate 28.2929 -19.393)
+(check-expect (has-aircraft-arrived? (make-degree-coordinate 28.2929 -19.393)
                                       (make-degree-coordinate 28.3400 -19.394) 10000) #true)
 
-(check-expect (has_aircraft_arrived? (make-degree-coordinate 78.493 12.404)
+(check-expect (has-aircraft-arrived? (make-degree-coordinate 78.493 12.404)
                                       (make-degree-coordinate 78.497 12.454) 100) #false)
 
-(check-expect (has_aircraft_arrived? (make-degree-coordinate 44.13 89.99)
+(check-expect (has-aircraft-arrived? (make-degree-coordinate 44.13 89.99)
                                       (make-degree-coordinate 44.13 0) 40000) #false)
 
-; ===== map_point_picker.rkt tests =====
+; ===== map-point-picker.rkt tests =====
 
 (define TILE-1 (make-posn 1 3))
 (define TILE-2 (make-posn 492 399))
@@ -1144,49 +1132,49 @@
 (define ZOOM-2 15)
 (define ZOOM-3 8)
 
-(check-within (tile_and_remainder->deg_coord TILE-1 ZOOM-1 0 0) (make-degree-coordinate -90 -66.5132) 0.1)
-(check-within (tile_and_remainder->deg_coord TILE-2 ZOOM-2 73 -12) (make-degree-coordinate -173.7927 84.6705) 0.1)
-(check-within (tile_and_remainder->deg_coord TILE-3 ZOOM-3 4 5) (make-degree-coordinate -440.1563 80.8728) 0.1)
+(check-within (tile-and-remainder->deg-coord TILE-1 ZOOM-1 0 0) (make-degree-coordinate -90 -66.5132) 0.1)
+(check-within (tile-and-remainder->deg-coord TILE-2 ZOOM-2 73 -12) (make-degree-coordinate -173.7927 84.6705) 0.1)
+(check-within (tile-and-remainder->deg-coord TILE-3 ZOOM-3 4 5) (make-degree-coordinate -440.1563 80.8728) 0.1)
 
-(check-within (handle-mouse (make-pick-points LUGANO_coord ZURICH_coord
-                                              LUGANO_coord ZURICH_coord
+(check-within (handle-mouse (make-pick-points LUGANO-COORD ZURICH-COORD
+                                              LUGANO-COORD ZURICH-COORD
                                               #true (make-posn 8 8)) #true 0 0)
-              (make-pick-points (make-degree-coordinate 8.4375 46.07323062540836) ZURICH_coord
-                                              (make-degree-coordinate 8.4375 46.07323062540836) ZURICH_coord
+              (make-pick-points (make-degree-coordinate 8.4375 46.07323062540836) ZURICH-COORD
+                                              (make-degree-coordinate 8.4375 46.07323062540836) ZURICH-COORD
                                               #true (make-posn 8 8)) 0.05)
 
-(check-within (handle-mouse (make-pick-points ROME_coord NEWYORK_coord
-                                              ROME_coord (make-degree-coordinate -74.0144 40.743)
+(check-within (handle-mouse (make-pick-points ROME-COORD NEW-YORK-COORD
+                                              ROME-COORD (make-degree-coordinate -74.0144 40.743)
                                               #false (make-posn 13 13)) #true 0.76 0.12)
-              (make-pick-points (make-degree-coordinate 12.513867188 41.931053450) NEWYORK_coord
+              (make-pick-points (make-degree-coordinate 12.513867188 41.931053450) NEW-YORK-COORD
                                               (make-degree-coordinate 12.513867188 41.931053450)
                                               (make-degree-coordinate -74.0144 40.743)
                                               #false (make-posn 13 13)) 0.05)
 
-(check-within (handle-mouse (make-pick-points MANILA_coord MOSCOW_coord
-                                              MANILA_coord MOSCOW_coord
+(check-within (handle-mouse (make-pick-points MANILA-COORD MOSCOW-COORD
+                                              MANILA-COORD MOSCOW-COORD
                                               #true (make-posn 2 19)) #true 0.46 0.99)
-              (make-pick-points (make-degree-coordinate 131.4 0.900) MOSCOW_coord
-                                              (make-degree-coordinate 131.4 0.900) MOSCOW_coord
+              (make-pick-points (make-degree-coordinate 131.4 0.900) MOSCOW-COORD
+                                              (make-degree-coordinate 131.4 0.900) MOSCOW-COORD
                                               #true (make-posn 2 19)) 0.05)
 
-(define PICK-POINTS-1 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #true (make-posn 7 7)))
-(define PICK-POINTS-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #false (make-posn 7 7)))
-(define PICK-POINTS-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #false (make-posn 13 14)))
-(define PICK-POINTS-4 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #true (make-posn 13 14)))
+(define PICK-POINTS-1 (make-pick-points LUGANO-COORD ZURICH-COORD LUGANO-COORD ZURICH-COORD #true (make-posn 7 7)))
+(define PICK-POINTS-2 (make-pick-points LUGANO-COORD ZURICH-COORD LUGANO-COORD ZURICH-COORD #false (make-posn 7 7)))
+(define PICK-POINTS-3 (make-pick-points ROME-COORD MOSCOW-COORD ROME-COORD MOSCOW-COORD #false (make-posn 13 14)))
+(define PICK-POINTS-4 (make-pick-points ROME-COORD MOSCOW-COORD ROME-COORD MOSCOW-COORD #true (make-posn 13 14)))
 
-(define PICK-POINTS-CHECK-1 (make-pick-points LUGANO_coord ZURICH_coord (make-degree-coordinate 8.96 44.0222) ZURICH_coord #true (make-posn 7 7)))
-(define PICK-POINTS-CHECK-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord (make-degree-coordinate 14.1667 47.3769) #false (make-posn 7 7)))
-(define PICK-POINTS-CHECK-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord (make-degree-coordinate 37.6612 55.7186) #false (make-posn 13 14)))
+(define PICK-POINTS-CHECK-1 (make-pick-points LUGANO-COORD ZURICH-COORD (make-degree-coordinate 8.96 44.0222) ZURICH-COORD #true (make-posn 7 7)))
+(define PICK-POINTS-CHECK-2 (make-pick-points LUGANO-COORD ZURICH-COORD LUGANO-COORD (make-degree-coordinate 14.1667 47.3769) #false (make-posn 7 7)))
+(define PICK-POINTS-CHECK-3 (make-pick-points ROME-COORD MOSCOW-COORD ROME-COORD (make-degree-coordinate 37.6612 55.7186) #false (make-posn 13 14)))
 
 (check-within (move-view PICK-POINTS-1 0 1 0) PICK-POINTS-CHECK-1 0.1)
 (check-within (move-view PICK-POINTS-2 2 0 0) PICK-POINTS-CHECK-2 0.1)
 (check-within (move-view PICK-POINTS-3 2 3 0) PICK-POINTS-CHECK-3 0.1)
 
-(check-within (shift_point LUGANO_coord 0 1 12 0) (make-degree-coordinate 8.9600 45.9490) 0.1)
-(check-within (shift_point MOSCOW_coord 1 0 19 0) (make-degree-coordinate 37.617986646 55.7558) 0.1)
-(check-within (shift_point ROME_coord 0 1 2 0) (make-degree-coordinate 12.4964 -40.0438) 0.1)
-(check-within (shift_point MANILA_coord 0 0 0 0) MANILA_coord 0.1)
+(check-within (shift-point LUGANO-COORD 0 1 12 0) (make-degree-coordinate 8.9600 45.9490) 0.1)
+(check-within (shift-point MOSCOW-COORD 1 0 19 0) (make-degree-coordinate 37.617986646 55.7558) 0.1)
+(check-within (shift-point ROME-COORD 0 1 2 0) (make-degree-coordinate 12.4964 -40.0438) 0.1)
+(check-within (shift-point MANILA-COORD 0 0 0 0) MANILA-COORD 0.1)
 
 (check-expect (change-editing-point PICK-POINTS-1) PICK-POINTS-2)
 (check-expect (change-editing-point PICK-POINTS-3) PICK-POINTS-4)
@@ -1334,7 +1322,7 @@
 (check-expect (completed-landing? NEAR-APPROACH HARD-TOUCHDOWN-VIEW) #false)
 (check-expect (completed-landing? NEAR-APPROACH BANKED-TOUCHDOWN-VIEW) #false)
 
-;; Windshield_rain functions examples
+;; Windshield-rain functions examples
 
 (define RUN-RAIN-DEMO-TEST? #false)
 (check-expect (windshield-tick dry-windshield)

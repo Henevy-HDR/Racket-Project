@@ -2,7 +2,7 @@
 
 ; Filename: completion.rkt
 ; Date: 07.12.2026
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Celebrates a successful touchdown with fireworks over the cockpit.
 
 (require sludges)

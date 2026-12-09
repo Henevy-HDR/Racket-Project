@@ -4,15 +4,15 @@
 
 ; Filename: render.rkt
 ; Date: 12.11.2026
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Composes the cockpit and converts flight values to display units.
 
 (require 2htdp/image)
 (require sludges)
 (require "model.rkt")
 (require "cockpit-instruments.rkt")
-(require "cloud_animations.rkt")
-(require "windshield_rain.rkt")
+(require "cloud-animations.rkt")
+(require "windshield-rain.rkt")
 (require "terrain.rkt")
 
 (: metres-to-feet (Number -> Number))

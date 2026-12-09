@@ -4,16 +4,15 @@
 
 **Group members:** Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini
 
-**Main branch — standard 2D windshield**
-
 An interactive fullscreen flight simulator developed in Racket using the teaching languages and Sludges. Select an aircraft and two geographic route endpoints, take off, navigate using cockpit instruments, and land at the destination. The project combines a simplified aerodynamic model, event-driven programming, geographic mapping and animated cockpit graphics.
 
 ## Getting started
 
 1. Install the full desktop distribution of Racket 9.3, including DrRacket.
 2. If Sludges is not installed, run `raco pkg install --auto sludges` with the corresponding Racket installation.
-3. Keep `source/` and `resources/` together in the project directory. Open `source/launcher.rkt` in DrRacket and press **Run**. The source files already specify their teaching-language levels.
-4. Select Language -> Choose Language, and underneath `output syntax` disable `enable tracing` 
+3. Keep `source/` and `resources/` together in the project directory and open `source/launcher.rkt` in DrRacket. The source files already specify their teaching-language levels.
+4. In **Language → Choose Language… → Show Details**, under *Output Syntax*, untick **Enable tracing**.
+5. Press **Run**.
 
 Alternatively, from the project root in a desktop session:
 
@@ -60,9 +59,9 @@ The simulation uses a flat ground plane at altitude zero. A safe touchdown requi
 | `physics.rkt` | Aerodynamic forces, numerical integration and ground/airborne motion |
 | `controls.rkt` | Keyboard input and aircraft control updates |
 | `main.rkt` | Flight state, map requests, touchdown and end-scene transitions |
-| `mapping.rkt`, `map_point_picker.rkt` | Geographic conversion, map imagery, route selection and arrival distance |
+| `mapping.rkt`, `map-point-picker.rkt` | Geographic conversion, map imagery, route selection and arrival distance |
 | `render.rkt`, `cockpit-instruments.rkt` | Cockpit and instrument rendering |
-| `cloud_animations.rkt`, `windshield_rain.rkt`, `terrain.rkt` | Windshield scenery and weather |
+| `cloud-animations.rkt`, `windshield-rain.rkt`, `terrain.rkt` | Windshield scenery and weather |
 | `crash.rkt`, `completion.rkt`, audio modules | End-scene animations and sound |
 | `test.rkt` | Centralized executable examples and regression tests |
 
@@ -74,31 +73,41 @@ The milestone prototype began in the air and connected basic keyboard input and 
 
 The original mapping and point-picker implementations by Edoardo Fiorini were restored to preserve the original contribution. The mapping tests and fixtures were relocated to `test.rkt`; the longitude calculation was corrected for latitude, the distance function's return signature was corrected, and an existing map-picker accessor was exported for integration. The launcher adapts to the original picker interface rather than replacing its navigation algorithms.
 
-Menu map downloads were revised to follow the cockpit's asynchronous request pattern, eliminating the menu's explicit exception handler. The main branch also received a design-recipe review: missing top-level function signatures, purpose statements, representative data examples, documentation of state changes and termination arguments, and additional regression tests were added while preserving existing function bodies.
+Menu map downloads were revised to follow the cockpit's asynchronous request pattern: each panel's tile is fetched in a background promise, so the menu never blocks. A failed menu download is caught and yields `#false`, which leaves that panel empty. The project also received a design-recipe review: missing top-level function signatures, purpose statements, representative data examples, documentation of state changes and termination arguments, and additional regression tests were added while preserving existing function bodies.
+
+Final clean-up: identifiers and file names were converted to Racket's kebab-case convention (for example `add_marker_to_map` → `add-marker-to-map`, `map_point_picker.rkt` → `map-point-picker.rkt`), a misplaced signature in `mapping.rkt` was moved next to its function, and leftover debug output was removed from `test.rkt`.
 
 ## Changes from the proposal and limitations
 
-The proposed `WorldState` evolved into the separate menu and flight-scene data types to simplify the event loop and transitions. Mouse input is used for geographic route selection instead of cockpit manipulation. Pause/resume, fuel management and terrain collision were not implemented. These features were deprioritized in favour of the core takeoff, navigation and landing sequence.
-
-The submitted main branch uses the standard 2D sky and weather renderer; an experimental branch explores geographically based 3D scenery behind the terrain interface. The main branch deliberately avoids the experimental terrain renderer and elevation downloads to keep the submission simpler and more predictable.
+- **World state.** The proposed `WorldState` and `FlightStatus` (`"flying"` / `"crashed"`) became the `Menu` and `FlightScene` data types. A `FlightScene` is a live `FlightView`, a `Crash` or a `Completion`; the crash and completion structs carry their own animation data, which plain status strings could not.
+- **Instruments.** The proposed `Instrument` / `InstrumentType` structs were not needed: the cockpit has a fixed layout, so each instrument is drawn by its own rendering function and placed at a fixed position by `compose-cockpit-over` in `cockpit-instruments.rkt`.
+- **Language level.** The proposal named ISL+. Most files use ASL because the background map downloads need `begin`, boxes and `set-box!`; `physics.rkt` and `render.rkt` stay in ISL+.
+- **Libraries.** `map-widget` was not used. Map tiles are fetched directly from OpenStreetMap with `bitmap/url`, as the proposal's "if time allows" plan described, which keeps the Web Mercator projection in our own code.
+- **Mouse input.** The mouse selects route endpoints on the maps instead of dragging cockpit controls; all flight controls use the keyboard.
+- **Heading.** Heading is not set directly: it changes by banking, as in a real aircraft.
+- **Destination.** Destinations are picked by clicking a map; typing coordinates is not supported. The cockpit map shows a single tile around the aircraft, so the destination is not drawn on it.
+- **Takeoff and landing.** Proposed as optional; implemented, including ground roll and safe-touchdown checks.
+- **Not implemented.** Pause/resume, terrain collision, terrain-proximity warnings and the "stall" / "terrain" audio warnings. They were deprioritized in favour of the core takeoff, navigation and landing sequence. Audio is used for the crash and arrival scenes instead.
+- **3D scenery.** Geographic 3D scenery was explored during development but left out of the submission to keep it simpler and more predictable. `terrain.rkt` keeps the same interface as a no-op, so the rest of the code does not depend on it.
 
 The flight model assumes constant air density and simplified aerodynamic coefficients. Geographic displacement is a local approximation suited to short routes, and touchdown is evaluated against a flat ground plane rather than actual airport elevations or runway geometry. A failed map request may leave its panel blank; there is no guarantee of automatic retry. The fictional test aircraft is intended for numerical stress testing, not realistic flight. This is an educational simulator, not certified flight-training or navigation software.
 
 ### Testing and Validation
 
-The final implementation successfully compiles under DrRacket 9.3 using Advanced Student Language (ASL) and Sludges. All 500 executed automated tests pass.
+The final implementation successfully compiles under DrRacket 9.3 using Advanced Student Language (ASL) and Sludges. All 519 automated tests in `source/test.rkt` pass (`raco test source/test.rkt`).
 
 The test suite covers aircraft physics, flight controls, navigation, geographical calculations, cockpit instruments, weather effects, animations, world-state transitions and asynchronous map downloads. 
 
-Due to the length and complexity of the code, all tests are centralized in source/test.rkt to improve the readability and maintainability of the individual source files. By separating testing from implementation, each module remains concise and focused on its intended functionality, while providing a single entry point for executing and validating the entire test suite.
+Due to the length and complexity of the code, the tests are centralized in `source/test.rkt` to improve the readability and maintainability of the individual source files. By separating testing from implementation, each module remains concise and focused on its intended functionality, while providing a single entry point for executing and validating the entire test suite. The only exceptions are `windshield-rain.rkt` and `map-point-picker.rkt`, which keep a few examples next to the functions they illustrate; these run when the module itself is run.
 
 Live network tests remain optional to ensure reproducible offline testing.
 
 ## Documentation
 
 - [User guide](docs/Felix_Lorenzo_PF1_User.md): installation, controls and flight operation.
+- [Developer guide](docs/Felix_Lorenzo_PF1_Developer.md): source files, main functions and libraries.
 - [Shakespear.md](Shakespear.md): detailed internal developer reference and source-module responsibilities.
-- [bigbang.md](bigbang.md): supplemental explanation of the event loop, state transitions, timing, rendering and asynchronous requests.
+- [bigbang.md](docs/bigbang.md): supplemental explanation of the event loop, state transitions, timing, rendering and asynchronous requests.
 
 The extended internal references supplement, rather than replace, the separate PF1 developer guide (maximum 1,000 words).
 
@@ -125,29 +134,29 @@ In accordance with the Programming Fundamentals 1 project guidelines, we declare
 
 **Tools used:** Anthropic Claude Pro and OpenAI ChatGPT.
 
-AI assistance was used in the development of `mapping.rkt` and `map_point_picker.rkt` for the following purposes:
+AI assistance was used in the development of `mapping.rkt` and `map-point-picker.rkt` for the following purposes:
 
 - Automating repetitive tasks, such as writing multiple test statements for already specified values.
 - Independently performing mathematical calculations for test expectations using the formulas developed by Edoardo.
 - Investigating issues affecting five groups of tests during the later stages of development.
 - Providing guidance on the implementation of mathematical mapping models, using the existing source code as context.
 - Investigating the zooming bug affecting the geographical coordinates of the map centre.
-- Debugging functions in `map_point_picker.rkt` and determining whether problems originated in the point picker or `launcher-menu.rkt`.
+- Debugging functions in `map-point-picker.rkt` and determining whether problems originated in the point picker or `launcher-menu.rkt`.
 - Collecting and relocating tests into `test.rkt`.
 
-Leonida Ilijoska
+### Leonida Ilijoska
 
-Tools used: OpenAI ChatGPT
+**Tools used:** OpenAI ChatGPT.
 
-Used ChatGPT while developing cockpit-instruments.rkt, cloud_animations.rkt and windshield_rain.rkt. Its assistance included:
+ChatGPT was used while developing `cockpit-instruments.rkt`, `cloud-animations.rkt` and `windshield-rain.rkt`. Its assistance included:
 
-Exploring suitable Racket image functions for the cockpit graphics.
-Generating simple draft code for the cloud and rain animations.
-Exploring suitable functions for the animations and understand how animation is made using Racket.
-Helping identify errors and understand why parts of the animations behaved unexpectedly.
-Helped review tests for cloud_animations.rkt and windshield_rain.rkt.
-Polishing documentation.
-Providing step-by-step guidance for Git operations, including staging selected changes, handling merge conflicts and pushing commits.
+- Exploring suitable Racket image functions for the cockpit graphics.
+- Generating simple draft code for the cloud and rain animations.
+- Exploring suitable functions for the animations and understanding how animation is made in Racket.
+- Helping identify errors and understand why parts of the animations behaved unexpectedly.
+- Reviewing tests for `cloud-animations.rkt` and `windshield-rain.rkt`.
+- Polishing documentation.
+- Providing step-by-step guidance for Git operations, including staging selected changes, handling merge conflicts and pushing commits.
 
 
 ### Responsibility and verification

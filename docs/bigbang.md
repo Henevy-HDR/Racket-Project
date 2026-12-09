@@ -1,6 +1,6 @@
 # Big Bang: the simulator event loop
 
-Racket Fly Simulator — PF1 developer reference  
+Racket Fly Simulator; PF1 developer reference  
 Scope: standard (non-3D) branch, based on `Racket-Project-main-design-recipe.zip`.
 
 ## 1. What `big-bang` does
@@ -179,7 +179,7 @@ u = (x - panel-left) / panel-side
 v = (y - panel-top)  / panel-side
 ```
 
-`handle-mouse` in `map_point_picker.rkt` converts these fractions and the integer tile coordinates into longitude and latitude using the inverse Web Mercator projection. The resulting `PickPoints` replaces the menu's previous points, preserving the current requests. A click outside the panels, or on an unloaded tile, leaves the menu unchanged. Mouse events during flight are ignored by the outer handler.
+`handle-mouse` in `map-point-picker.rkt` converts these fractions and the integer tile coordinates into longitude and latitude using the inverse Web Mercator projection. The resulting `PickPoints` replaces the menu's previous points, preserving the current requests. A click outside the panels, or on an unloaded tile, leaves the menu unchanged. Mouse events during flight are ignored by the outer handler.
 
 ## 7. Anatomy of a live flight tick
 
@@ -246,7 +246,7 @@ The core pattern, simplified from both request implementations, is:
 ```racket
 (local [(define image (box #false))]
   (delay/thread
-    (set-box! image (deg_coordinates->tile position departure zoom))))
+    (set-box! image (deg-coordinates->tile position departure zoom))))
 ```
 
 The real code stores **both** the promise and the box in a request structure. The cockpit also stores the tile URL as its key. A box is a mutable container: the background computation fills it once it obtains an image. The event loop does not use `force` to retrieve the promise, so it does not deliberately wait for network completion or re-raise a stored download exception. A missing result is represented by `#false`; a blank/placeholder tile is drawn instead. An image of width 1 or less is treated as invalid by the rendering logic.
@@ -316,9 +316,9 @@ There is no user-written infinite recursion controlling the application. The lib
 | `model.rkt` | `Position`, `DegreeCoordinate`, `Aircraft`, `Airframe`, their examples and configurations |
 | `physics.rkt` | `step-aircraft`, `step-ground-aircraft`, `constrain-to-ground` |
 | `controls.rkt` | `handle-key`, `handle-windshield-key`, `set-pitch`, `set-roll`, `set-throttle` |
-| `mapping.rkt`, `map_point_picker.rkt` | Coordinate conversion, tile URLs, marker placement, map selection |
+| `mapping.rkt`, `map-point-picker.rkt` | Coordinate conversion, tile URLs, marker placement, map selection |
 | `render.rkt`, `cockpit-instruments.rkt` | Windshield composition, instruments and viewport scaling |
-| `cloud_animations.rkt`, `windshield_rain.rkt` | Tick-driven weather and windshield effects |
+| `cloud-animations.rkt`, `windshield-rain.rkt` | Tick-driven weather and windshield effects |
 | `crash.rkt`, `completion.rkt` | Wall-clock-driven final scenes |
 | `terrain.rkt` | Standard-branch compatibility interface (no 3D scenery) |
 | `test.rkt` | Executable examples and regression tests |

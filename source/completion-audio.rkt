@@ -2,7 +2,7 @@
 
 ; Filename: completion-audio.rkt
 ; Date: 07.12.2026
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Starts asynchronous playback of the successful-landing music.
 
 (require sludges)

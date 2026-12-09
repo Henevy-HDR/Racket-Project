@@ -3,7 +3,7 @@
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname main) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: main.rkt
 ; Date: 23.11.2026
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Coordinates flight physics, cockpit controls, and touchdown scenes.
 
 (require sludges)
@@ -17,8 +17,8 @@
 (require "crash-audio.rkt")
 (require "completion.rkt")
 (require "mapping.rkt")
-(require "cloud_animations.rkt")
-(require "windshield_rain.rkt")
+(require "cloud-animations.rkt")
+(require "windshield-rain.rkt")
 (require "terrain.rkt")
 
 ;; A TileRequest stores the tile URL, the download promise, and a result box.
@@ -164,7 +164,7 @@
                   (make-tile-request
                    key
                    (delay/thread
-                    (set-box! image (deg_coordinates->tile position departure zoom)))
+                    (set-box! image (deg-coordinates->tile position departure zoom)))
                    image))
                 previous))
           (define tile
@@ -177,7 +177,7 @@
                       (if (false? tile)
                           map-area
                           (render-map
-                           (add_marker_to_map (distance->degree-coord position departure)
+                           (add-marker-to-map (distance->degree-coord position departure)
                                               (- (aircraft-heading plane)) zoom tile)))
                       departure (flight-view-arrival flight)
                       (flight-view-clouds flight) (flight-view-glass flight))))
@@ -206,7 +206,7 @@
 ;; Aircraft positions are local metres from departure; convert to longitude
 ;; and latitude before comparing them with the geographic destination.
 (define (at-destination? flight)
-  (has_aircraft_arrived?
+  (has-aircraft-arrived?
    (distance->degree-coord (aircraft-position (flight-view-aircraft flight))
                            (flight-view-departure flight))
    (flight-view-arrival flight) ARRIVAL-RADIUS))

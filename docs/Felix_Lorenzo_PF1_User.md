@@ -1,17 +1,18 @@
 # User guide
 
-**Instrument-Based Interactive Flight Simulator**  
-Main branch
+**Instrument-Based Interactive Flight Simulator**
 
 Leonida Ilijoska, Lorenzo Felix, Edoardo Fiorini
 
-The simulator lets you select an aircraft and route, take off, fly using the instruments, and land at the destination. Both branches behave the same in flight; this version uses the standard animated sky and weather without 3D terrain.
+The simulator lets you select an aircraft and route, take off, fly using the instruments, and land at the destination.
 
 ## 1. Run the simulator
 
 1. Install the full desktop version of Racket 9.3 with DrRacket. Extract the archive and keep `source/` and `resources/` together.
 2. If Sludges is not installed, run `raco pkg install --auto sludges` in a terminal using the `raco` from your Racket installation.
-3. Open `source/launcher.rkt` in DrRacket and press **Run**. The language level is already recorded in the file.
+3. Open `source/launcher.rkt` in DrRacket. The language level is already recorded in the file.
+4. In **Language → Choose Language… → Show Details**, under *Output Syntax*, untick **Enable tracing**.
+5. Press **Run**.
 
 You can also run `racket source/launcher.rkt` from the project root in a desktop session. The program opens fullscreen. Map tiles require an internet connection, but you can start a flight without waiting for them to finish loading.
 
@@ -69,7 +70,7 @@ You begin parked with zero throttle. Press W repeatedly to build power and airsp
 
 The cockpit map shows the aircraft, not a dedicated destination waypoint or distance-to-go display. Use the route you selected and the compass/map to navigate. Clouds animate in flight. Weather is selected at the beginning; toggle the wiper in rain.
 
-The windshield displays animated clouds, sky and rain. This branch does not download or draw geographic terrain or lakes.
+The windshield displays animated clouds, sky and rain; it does not draw geographic terrain.
 
 ## 4. Land and complete the route
 

@@ -2,17 +2,17 @@
 ;; about the language level of this file in a form that our tools can easily process.
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname controls) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Date: 23.11.2026
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Filename: controls.rkt
 ; Purpose: Converts cockpit keystrokes into aircraft and windshield settings.
 
 (require sludges)
 (require 2htdp/universe)
 (require "model.rkt")
-(require "windshield_rain.rkt")
+(require "windshield-rain.rkt")
 
 ;; Aircraft and Throttle are defined in model.rkt. Windshield is defined in
-;; windshield_rain.rkt, and KeyEvent comes from 2htdp/universe.
+;; windshield-rain.rkt, and KeyEvent comes from 2htdp/universe.
 
 ;; CONTROL STEPS
 (define PITCH-STEP 1)

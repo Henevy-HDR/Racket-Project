@@ -1,7 +1,7 @@
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname crash) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: crash.rkt
 ; Date: 30.11.2026
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Animates the cockpit impact and displays the game-over screen.
 
 (require sludges)

@@ -3,9 +3,9 @@
 #reader(lib "htdp-advanced-reader.ss" "lang")((modname launcher) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: launcher.rkt
 ; Date: 30.11.2026
-; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 ; Purpose: Opens the fullscreen menu and starts the selected flight.
-; Homemade with passion by: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Homemade with passion by: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
 
 (require sludges)
 (require 2htdp/universe)
@@ -13,7 +13,7 @@
 (require "model.rkt")
 (require "main.rkt")
 (require "launcher-menu.rkt")
-(require "map_point_picker.rkt")
+(require "map-point-picker.rkt")
 
 ;; A SimulatorWorld is one of:
 ;; - Menu, while the player chooses a route and aircraft
