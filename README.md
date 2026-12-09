@@ -107,8 +107,6 @@ Live network tests remain optional to ensure reproducible offline testing.
 
 - [User guide](docs/Felix_Lorenzo_PF1_User.md): installation, controls and flight operation.
 - [Developer guide](docs/Felix_Lorenzo_PF1_Developer.md): source files, main functions and libraries.
-- [Shakespear.md](Shakespear.md): detailed internal developer reference and source-module responsibilities.
-- [bigbang.md](docs/bigbang.md): supplemental explanation of the event loop, state transitions, timing, rendering and asynchronous requests.
 
 The extended internal references supplement, rather than replace, the separate PF1 developer guide (maximum 1,000 words).
 

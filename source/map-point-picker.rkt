@@ -16,9 +16,17 @@
 (require "model.rkt")
 (require "mapping.rkt")
 
-; A PickPoints is composed of:
-; takeoff, landing, center-takeoff-map, center-destination-map: DegreeCoordinate
-; altering-takeoff-map?: Integer
+; A PickPoints is a structure:
+;   (make-pick-points DegreeCoordinate DegreeCoordinate
+;                     DegreeCoordinate DegreeCoordinate Boolean Posn)
+; interpretation: the state of the route picker.
+; - takeoff, landing: the selected departure and arrival points
+; - center-takeoff-map, center-landing-map: the centre of the tile shown
+;   in the takeoff and landing map panels
+; - altering-takeoff-map?: #true when the arrow, + and - keys move the takeoff
+;   panel, #false when they move the landing panel ("c" switches panels)
+; - takeoff-landing-zooms: the zoom level of each panel,
+;   x for the takeoff panel and y for the landing panel
 
 (define-struct pick-points
   ([takeoff DegreeCoordinate] [landing DegreeCoordinate]
@@ -38,11 +46,6 @@
 
 ; Default locations are tied to MAP-ORIGIN (see mapping.rkt)
 (define INITIAL-PICK-POINTS (make-pick-points MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN #true (make-posn 12 12)))
-
-; interpretation: it represents the state of the currently selected takeoff
-; and destination points, plus the display of the maps used to selected them,
-; including the degree coordinate of centers of the tiles being displayed in the
-; map, whether the user is moving +/-/r/l/u/d in the takeoff map (or not).
 
 (: tile-and-remainder->deg-coord (Posn Integer Number Number -> DegreeCoordinate))
 ; converts a point inside a tile (defined by rows and columns,

@@ -1,6 +1,6 @@
 ;; The first three lines of this file were inserted by DrRacket. They record metadata
 ;; about the language level of this file in a form that our tools can easily process.
-#reader(lib "htdp-advanced-reader.ss" "lang")((modname test) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #t ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
+#reader(lib "htdp-advanced-reader.ss" "lang")((modname test) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
 ; Filename: test.rkt
 ; Date: 12.11.2026
 ; Author: Leonida Ilijoska, Edoardo Fiorini, Lorenzo Felix
@@ -28,7 +28,7 @@
 (require/expose "map-point-picker.rkt"
   (make-pick-points tile-and-remainder->deg-coord handle-mouse
    move-view shift-point change-editing-point))
-(require (rename-in "main.rkt" [DT FLIGHT-DT]))
+(require (rename-in "main.rkt" [DT FLIGHT-DT])) 
 
 ;; Import the private definitions used directly by the original checks.
 (require/expose "physics.rkt"
