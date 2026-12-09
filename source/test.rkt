@@ -95,6 +95,13 @@
 (require/expose "windshield_rain.rkt" (wiped-by? wipers-moving? draw-wipers))
 (require/expose "crash.rkt" (paint-flames flame-shape))
 
+;; Added for the examples copied from windshield_rain.rkt.
+(require/expose "windshield_rain.rkt"
+  (new-drop draw-one-drop draw-one-wiper drop-image wiper-image rain-streak))
+
+;; Added for the examples copied from cloud_animations.rkt.
+(require/expose "cloud_animations.rkt" (end-age min-wait max-wait day-canvas))
+
 ;; PHYSICS ENGINE (physics.rkt)
 
 ;; Force calculations
@@ -829,33 +836,20 @@
 (check-expect (image-height (render-cockpit-to-fit AIRCRAFT-LEVEL 1440 900 map-area)) 900)
 
 ;; CLOUD ANIMATION (cloud_animations.rkt)
+;; Matching examples were moved to the marked MovingCloud/CloudWorld section below.
 
 (define example-left-cloud (make-moving-cloud "cloud" -1 0))
 (define example-right-cloud (make-moving-cloud "defined" 1 150))
-(check-expect (cloud-scale-at 0) 1/100)
-(check-expect (cloud-scale-at 150) 1)
-(check-expect (cloud-scale-at 200) 1)
-(check-expect (moving-cloud-x example-left-cloud) 480)
-(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 150)) 0)
-(check-expect (moving-cloud-x example-right-cloud) 960)
-(check-expect (make-cloud-group "defined" 2 1)
-              (list (make-moving-cloud "defined" -1 0)
-                    (make-moving-cloud "defined" 1 0)))
-(check-expect (make-cloud-group "cloud" 1 -1)
-              (list (make-moving-cloud "cloud" -1 0)))
 (check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
 (check-expect (cloud-animation-tick (make-cloud-world empty 10))
               (make-cloud-world empty 9))
 
 ;; WINDSHIELD WATER AND WIPER DEMO (windshield_rain.rkt)
+;; Four matching examples were moved to the marked rain sections below.
 
 (check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #false 0))) 8)
-(check-expect (windshield-beads (windshield-tick dry-windshield)) empty)
-(check-expect (length (windshield-beads (windshield-tick (set-rain-strength dry-windshield 2)))) 1)
 (check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
 (check-expect (windshield-key start-windshield "x") start-windshield)
-(check-expect (wiper-angle 0) 0)
-(check-expect (wiper-angle 45) 150)
 (check-expect (wiper-angle 90) 0)
 
 (define drop-in-sweep (make-raindrop 250 120 3))
@@ -1340,6 +1334,40 @@
 (check-expect (completed-landing? NEAR-APPROACH HARD-TOUCHDOWN-VIEW) #false)
 (check-expect (completed-landing? NEAR-APPROACH BANKED-TOUCHDOWN-VIEW) #false)
 
+;; Windshield_rain functions examples
+
+(define RUN-RAIN-DEMO-TEST? #false)
+(check-expect (windshield-tick dry-windshield)
+              (make-windshield empty 1 0 #false 0))
+(check-expect
+ (windshield-tick (make-windshield (list (make-raindrop 100 100 3)
+                                         (make-raindrop 700 279 3)) 5 0 #false 0))
+ (make-windshield (list (make-raindrop 99 103 3)) 6 0 #false 0))
+(check-expect (windshield-tick (make-windshield empty 0 0 #true 10))
+              (make-windshield empty 1 0 #true 11))
+(check-expect (set-rain-strength dry-windshield 3)
+              (make-windshield empty 0 3 #false 0))
+(check-expect (set-rain-strength (make-windshield empty 10 2 #true 30) 0)
+              (make-windshield empty 10 0 #true 30))
+(check-expect (toggle-wipers (make-windshield empty 5 2 #true 30))
+              (make-windshield empty 5 2 #false 30))
+(check-expect (toggle-wipers (toggle-wipers start-windshield)) start-windshield)
+(check-expect (windshield-key dry-windshield "w")
+              (make-windshield empty 0 0 #true 0))
+(check-expect (windshield-key (make-windshield empty 3 2 #true 20) "W")
+              (make-windshield empty 3 2 #false 20))
+(check-expect
+ (if RUN-RAIN-DEMO-TEST?
+     (windshield? (run-windshield start-windshield))
+     #true)
+ #true)
+(check-expect (toggle-wipers (make-windshield empty 0 0 #false 0)) (make-windshield empty 0 0 #true 0))
+(check-expect (windshield-key (make-windshield empty 0 0 #false 0) "x") (make-windshield empty 0 0 #false 0))
+(check-expect (windshield-wiper-phase (windshield-tick (make-windshield empty 0 0 #true 89))) 0)
+(check-expect (windshield-beads (windshield-tick dry-windshield)) empty)
+(check-expect (length (windshield-beads (windshield-tick (set-rain-strength dry-windshield 2)))) 1)
+(check-expect (windshield-strength (set-rain-strength dry-windshield 2)) 2)
+
 ;; Windshield controls and cockpit integration
 
 (define DRY-VIEW
@@ -1379,28 +1407,60 @@
 
 ;; A MovingCloud and CloudWorld (the existing example-left-cloud and
 ;; start-cloud-world are also examples of these two data types).
+(define example-last-cloud (make-moving-cloud "cloud" -1 end-age))
+(define example-finished-cloud (make-moving-cloud "cloud" -1 (add1 end-age)))
+(define example-empty-cloud-world (make-cloud-world empty 10))
+(define example-one-cloud-world (make-cloud-world (list example-left-cloud) 0))
 (check-expect (choose-cloud-kind 0) "cloud")
 (check-expect (choose-cloud-kind 1) "defined")
-(check-expect (choose-cloud-side 0) -1)
 (check-expect (choose-cloud-side 1) 1)
-(check-expect (random-cloud-wait 45 45) 45)
-(check-expect (length (random-cloud-group 1)) 1)
-(check-expect (length (random-cloud-group 2)) 2)
-(check-expect (cloud-progress 0) 0)
-(check-expect (cloud-progress 75) 1/4)
-(check-expect (cloud-progress 150) 1)
-(check-expect (cloud-exit-progress 150) 0)
-(check-expect (cloud-exit-progress 185) 1/2)
-(check-expect (cloud-exit-progress 220) 1)
-(check-expect (cloud-active? (make-moving-cloud "cloud" -1 220)) #true)
-(check-expect (cloud-active? (make-moving-cloud "cloud" -1 221)) #false)
+(check-expect (choose-cloud-side 0) -1)
+(check-expect (random-cloud-wait 5 5) 5)
+(check-random (random-cloud-wait 45 150) (+ 45 (random 106)))
+(check-expect (make-cloud-group "cloud" 1 -1)
+              (list (make-moving-cloud "cloud" -1 0)))
+(check-expect (make-cloud-group "defined" 2 1)
+              (list (make-moving-cloud "defined" -1 0)
+                    (make-moving-cloud "defined" 1 0)))
+(check-random (random-cloud-group 1)
+              (list (make-moving-cloud (choose-cloud-kind (random 2))
+                                       (choose-cloud-side (random 2)) 0)))
+(check-random (random-cloud-group 2)
+              (make-cloud-group (choose-cloud-kind (random 2)) 2
+                                (choose-cloud-side (random 2))))
 (check-expect (moving-cloud-image example-left-cloud) cloud)
 (check-expect (moving-cloud-image example-right-cloud) cloud-defined)
-(check-expect (draw-cloud-layer start-cloud-world) canvas)
-(check-expect (image-width (draw-cloud-demo start-cloud-world)) canvas-width)
-(check-expect (image-height (draw-cloud-demo start-cloud-world)) canvas-height)
-(check-expect (image-width (draw-one-cloud example-left-cloud canvas))
-              canvas-width)
+(check-expect (cloud-progress 0) 0)
+(check-expect (cloud-progress 200) 1)
+(check-expect (cloud-scale-at 0) 1/100)
+(check-expect (cloud-scale-at 200) 1)
+(check-expect (cloud-exit-progress 100) 0)
+(check-expect (cloud-exit-progress 220) 1)
+(check-expect (moving-cloud-x example-left-cloud) 480)
+(check-expect (moving-cloud-x (make-moving-cloud "cloud" -1 150)) 0)
+(check-expect (advance-cloud example-left-cloud)
+              (make-moving-cloud "cloud" -1 1))
+(check-expect (advance-cloud example-right-cloud)
+              (make-moving-cloud "defined" 1 151))
+(check-expect (cloud-active? example-last-cloud) #true)
+(check-expect (cloud-active? example-finished-cloud) #false)
+(check-expect (cloud-animation-tick example-empty-cloud-world)
+              (make-cloud-world empty 9))
+(check-expect (cloud-animation-tick example-one-cloud-world)
+              (make-cloud-world (list (make-moving-cloud "cloud" -1 1)) 0))
+(check-expect (draw-one-cloud example-left-cloud canvas)
+              (place-image (scale 1/100 cloud) 480 180 canvas))
+(check-expect (draw-cloud-layer (make-cloud-world empty 0)) canvas)
+(check-expect (image-width (draw-cloud-layer example-pair-cloud-world)) 960)
+(check-expect (image-height (draw-cloud-layer example-pair-cloud-world)) 540)
+(check-expect (draw-cloud-demo (make-cloud-world empty 0))
+              (overlay canvas day-canvas))
+(check-expect (image-height (draw-cloud-demo example-one-cloud-world)) 540)
+(check-expect
+ (if RUN-CLOUD-DEMO-TEST?
+     (cloud-world? (run-cloud-animation start-cloud-world))
+     #true)
+ #true)
 
 ;; A Completion at time 1000 ms, before any animation frames have elapsed.
 ;; Its constructor, unlike start-completion, does not play audio.
@@ -1449,6 +1509,33 @@
 (define RECIPE-THROTTLE 50)
 
 ;; Rain helper boundaries: no random inputs or expensive image comparisons.
+
+(define RAIN-EXAMPLE-CANVAS (rectangle 960 540 "solid" "transparent"))
+(check-expect (draw-one-drop (make-raindrop 100 50 3) RAIN-EXAMPLE-CANVAS)
+              (place-image drop-image 100 50 RAIN-EXAMPLE-CANVAS))
+(check-expect (draw-one-drop (make-raindrop 700 200 5) cloudy-day)
+              (place-image drop-image 700 200 cloudy-day))
+(check-expect (draw-one-wiper 250 0 RAIN-EXAMPLE-CANVAS)
+              (place-image wiper-image 250 280 RAIN-EXAMPLE-CANVAS))
+(check-expect (draw-one-wiper 710 90 cloudy-day)
+              (place-image (rotate 90 wiper-image) 710 280 cloudy-day))
+(check-expect (draw-wipers dry-windshield cloudy-day) cloudy-day)
+(check-expect (draw-wipers (make-windshield empty 0 0 #true 27) RAIN-EXAMPLE-CANVAS)
+              (place-image (rotate 90 wiper-image) 250 280
+                           (place-image (rotate 90 wiper-image) 710 280 RAIN-EXAMPLE-CANVAS)))
+(check-expect (draw-windshield-and-drop dry-windshield) RAIN-EXAMPLE-CANVAS)
+(check-expect
+ (draw-windshield-and-drop (make-windshield (list (make-raindrop 100 50 3)) 0 0 #false 0))
+ (place-image drop-image 100 50 RAIN-EXAMPLE-CANVAS))
+(check-expect (draw-rain-streaks 0 10 cloudy-day) cloudy-day)
+(check-expect (draw-rain-streaks 1 0 cloudy-day)
+              (place-image rain-streak 137 79 cloudy-day))
+(check-expect (draw-rain-streaks 1 40 cloudy-day)
+              (place-image rain-streak 137 19 cloudy-day))
+(check-expect (draw-windshield dry-windshield) (overlay RAIN-EXAMPLE-CANVAS cloudy-day))
+(check-expect
+ (draw-windshield (make-windshield (list (make-raindrop 100 50 3)) 0 0 #false 0))
+ (overlay (place-image drop-image 100 50 RAIN-EXAMPLE-CANVAS) cloudy-day))
 (check-expect (draw-rain-streaks 0 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 
 ;; The standard terrain compatibility module deliberately performs no I/O.
@@ -1491,16 +1578,30 @@
               (menu-tick ROUTE-TEST-MENU))
 
 ;; Rain drops and wipers: drops drift outward and fall, wipers clear what they touch.
-(check-expect (advance-drop (make-raindrop 200 100 3)) (make-raindrop 199 103 3))
-(check-expect (advance-drop (make-raindrop 700 100 5)) (make-raindrop 701 105 5))
-(check-expect (drop-visible? (make-raindrop 100 100 3)) #true)
-(check-expect (drop-visible? (make-raindrop 100 280 3)) #false)
-(check-expect (wiped-by? drop-in-sweep 250 27) #true)
-(check-expect (wiped-by? drop-outside-sweep 250 27) #false)
-(check-expect (wipers-moving? dry-windshield) #false)
-(check-expect (wipers-moving? (toggle-wipers dry-windshield)) #true)
-(check-expect (draw-wipers dry-windshield RECIPE-COCKPIT) RECIPE-COCKPIT)
-(check-expect (draw-windshield-and-drop dry-windshield) (rectangle 960 540 "solid" "transparent"))
-(check-expect (draw-windshield dry-windshield) cloudy-day)
+
+(check-random (new-drop 0)
+              (make-raindrop (+ 30 (random 900)) (+ 10 (random 250)) (+ 2 (random 4))))
+(check-random (new-drop 5)
+              (make-raindrop (+ 30 (random 900)) (+ 10 (random 250)) (+ 2 (random 4))))
+(check-expect (advance-drop (make-raindrop 100 20 2)) (make-raindrop 99 22 2))
+(check-expect (advance-drop (make-raindrop 480 50 4)) (make-raindrop 481 54 4))
+(check-expect (drop-visible? (make-raindrop 0 100 3)) #false)
+(check-expect (drop-visible? (make-raindrop 959 279 3)) #true)
+(check-expect (wiper-angle 0) 0)
+(check-expect (wiper-angle 27) 90)
+(check-expect (wiper-angle 63) 90)
+(check-expect (wipers-moving? (make-windshield empty 0 0 #false 0)) #false)
+(check-expect (wipers-moving? (make-windshield empty 0 0 #true 0)) #true)
+(check-expect (wipers-moving? (make-windshield empty 0 0 #false 20)) #true)
+(check-expect (wiped-by? (make-raindrop 250 130 3) 250 27) #true)
+(check-expect (wiped-by? (make-raindrop 250 130 3) 250 0) #false)
+(check-expect (wiped-by? (make-raindrop 250 230 3) 250 27) #false)
+(check-expect (wipe-drops empty 27) empty)
+(check-expect
+ (wipe-drops (list (make-raindrop 250 130 3)
+                   (make-raindrop 710 130 3)
+                   (make-raindrop 480 100 3)) 27)
+ (list (make-raindrop 480 100 3)))
+(check-expect (wiper-angle 45) 150)
 (check-expect (paint-flames 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 (check-expect (first (flame-shape 10 20 1/2)) (make-posn 0 20))
