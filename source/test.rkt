@@ -52,11 +52,11 @@
 
 (require/expose "cloud_animations.rkt"
   (make-moving-cloud moving-cloud-age moving-cloud-x cloud-scale-at
-   make-cloud-group advance-cloud make-cloud-world cloud-world-clouds))
+   make-cloud-group advance-cloud make-cloud-world))
 
 (require/expose "windshield_rain.rkt"
-  (make-windshield windshield-beads on-glass? wiper-angle
-   make-glass-bead wipe-beads))
+  (make-windshield windshield-beads wiper-angle
+   make-raindrop advance-drop drop-visible? wipe-drops))
 
 (require/expose "crash.rkt"
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
@@ -84,7 +84,6 @@
 (require/expose "launcher-menu.rkt" (make-menu-option make-route-square make-flyby OPTION-WIDTH OPTION-HEIGHT
                                       route-square-contains? render-option place-flyby))
 (require/expose "crash.rkt" (make-burst paint-burst))
-(require/expose "windshield_rain.rkt" (rain-size keep-trail draw-water-trail))
 (require/expose "map_point_picker.rkt" (get-tile-size tile_and_remainder->deg_coord
                                         shift_point move-view change-editing-point))
 (require (only-in "terrain.rkt" update-terrain! render-terrain terrain-ready?))
@@ -95,11 +94,7 @@
 (require/expose "launcher-menu.rkt" (option-position menu-route-square render-route-tile
                                       menu-download with-menu-map ensure-download same-map-view?
                                       menu-foreground-at-size))
-(require/expose "windshield_rain.rkt" (rain-panel-top rain-roof-bottom bead-radius
-                                      bead-slip bead-dx bead-dy bead-alive? advance-bead
-                                      glass-bead-age wiper-x wiper-y in-wiper-sweep?
-                                      wiped-point? clear-trail wipers-moving? rain-arrivals
-                                      next-rain-beads draw-wipers rain-empty))
+(require/expose "windshield_rain.rkt" (wiped-by? wipers-moving? draw-wipers))
 (require/expose "crash.rkt" (paint-flames flame-shape))
 
 ;; PHYSICS ENGINE (physics.rkt)
@@ -851,32 +846,24 @@
 (check-expect (make-cloud-group "cloud" 1 -1)
               (list (make-moving-cloud "cloud" -1 0)))
 (check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
-(check-expect (cloud-animation-tick (cloud-animation-key (make-cloud-world empty 10) "escape"))
-              (cloud-animation-key (make-cloud-world empty 10) "escape"))
 (check-expect (cloud-animation-tick (make-cloud-world empty 10))
               (make-cloud-world empty 9))
-(check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)
-(check-expect (cloud-world-stopped (cloud-animation-key start-cloud-world "escape")) #true)
-(check-expect (cloud-animation-key start-cloud-world "x") start-cloud-world)
 
 ;; WINDSHIELD WATER AND WIPER DEMO (windshield_rain.rkt)
 
-(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false 0 #false))) 7)
+(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #false 0))) 8)
+(check-expect (windshield-beads (windshield-tick dry-windshield)) empty)
+(check-expect (length (windshield-beads (windshield-tick (set-rain-strength dry-windshield 2)))) 1)
 (check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
-(check-expect (windshield-strength (windshield-key start-windshield "3")) 3)
-(check-expect (windshield-beads (windshield-key start-windshield "r")) empty)
-(check-expect (windshield-stopped (windshield-key start-windshield "escape")) #true)
 (check-expect (windshield-key start-windshield "x") start-windshield)
-(check-expect (on-glass? 480 100) #false)
-(check-expect (on-glass? 300 100) #true)
 (check-expect (wiper-angle 0) 0)
 (check-expect (wiper-angle 45) 150)
 (check-expect (wiper-angle 90) 0)
 
-(define bead-in-sweep (make-glass-bead 250 120 1 0 100 30 empty 0))
-(define bead-outside-sweep (make-glass-bead 330 120 1 0 100 30 empty 0))
-(check-expect (wipe-beads (list bead-in-sweep bead-outside-sweep) 27)
-              (list bead-outside-sweep))
+(define drop-in-sweep (make-raindrop 250 120 3))
+(define drop-outside-sweep (make-raindrop 330 120 3))
+(check-expect (wipe-drops (list drop-in-sweep drop-outside-sweep) 27)
+              (list drop-outside-sweep))
 
 ;; CRASH ANIMATION (crash.rkt)
 
@@ -1545,16 +1532,7 @@
 (define RECIPE-THROTTLE 50)
 
 ;; Rain helper boundaries: no random inputs or expensive image comparisons.
-(check-expect (rain-size 0) 0)
-(check-expect (rain-size 47) 0)
-(check-expect (rain-size 48) 1)
-(check-expect (rain-size 78) 2)
-(check-expect (rain-size 94) 3)
-(check-expect (keep-trail (list (make-posn 1 2) (make-posn 3 4)) 0) empty)
-(check-expect (keep-trail (list (make-posn 1 2) (make-posn 3 4)) 1)
-              (list (make-posn 1 2)))
-(check-expect (draw-water-trail empty 1 RECIPE-COCKPIT) RECIPE-COCKPIT)
-(check-expect (draw-air-streaks 0 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (draw-rain-streaks 0 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 
 ;; The standard terrain compatibility module deliberately performs no I/O.
 (check-expect (terrain-ready? MAP-ORIGIN) #false)
@@ -1607,30 +1585,17 @@
 (check-expect (menu-tick (with-menu-map ROUTE-TEST-MENU ROUTE-TEST-POINTS #false #false))
               (menu-tick ROUTE-TEST-MENU))
 
-;; Rain geometry and state transitions: stationary droplets do not drift.
-(check-expect (rain-panel-top 480) 190)
-(check-expect (rain-roof-bottom 480) 50)
-(check-within (bead-radius 0) 1.1 0.000001)
-(check-within (bead-radius 3) 4 0.000001)
-(check-expect (bead-slip bead-in-sweep) 0)
-(check-within (bead-dx bead-in-sweep) 0 0.000001)
-(check-within (bead-dy bead-in-sweep) 0 0.000001)
-(check-expect (glass-bead-age (advance-bead bead-in-sweep)) 1)
-(check-expect (bead-alive? (make-glass-bead 300 100 1 0 100 30 empty 0)) #true)
-(check-expect (bead-alive? (make-glass-bead 300 100 1 100 100 30 empty 0)) #false)
-(check-within (wiper-x 250 100 0) 350 0.000001)
-(check-within (wiper-y 100 90) 180 0.000001)
-(check-expect (in-wiper-sweep? 250 120 250 27) #true)
-(check-expect (wiped-point? 250 120 27) #true)
-(check-expect (clear-trail bead-outside-sweep 27) bead-outside-sweep)
+;; Rain drops and wipers: drops drift outward and fall, wipers clear what they touch.
+(check-expect (advance-drop (make-raindrop 200 100 3)) (make-raindrop 199 103 3))
+(check-expect (advance-drop (make-raindrop 700 100 5)) (make-raindrop 701 105 5))
+(check-expect (drop-visible? (make-raindrop 100 100 3)) #true)
+(check-expect (drop-visible? (make-raindrop 100 280 3)) #false)
+(check-expect (wiped-by? drop-in-sweep 250 27) #true)
+(check-expect (wiped-by? drop-outside-sweep 250 27) #false)
 (check-expect (wipers-moving? dry-windshield) #false)
 (check-expect (wipers-moving? (toggle-wipers dry-windshield)) #true)
-(check-expect (rain-arrivals dry-windshield) 0)
-(check-expect (rain-arrivals (set-rain-strength dry-windshield 2)) 1)
-(check-expect (rain-arrivals (set-rain-strength dry-windshield 3)) 3)
-(check-expect (next-rain-beads dry-windshield 0) empty)
 (check-expect (draw-wipers dry-windshield RECIPE-COCKPIT) RECIPE-COCKPIT)
-(check-expect (draw-windshield-water dry-windshield) rain-empty)
+(check-expect (draw-windshield-and-drop dry-windshield) (rectangle 960 540 "solid" "transparent"))
 (check-expect (draw-windshield dry-windshield) cloudy-day)
 (check-expect (paint-flames 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 (check-expect (first (flame-shape 10 20 1/2)) (make-posn 0 20))

@@ -51,8 +51,9 @@
 (define-struct raindrop ([x Number] [y Number] [speed Number]))
 
 ;windshield
+;strength: 0 means dry (no new drops), 1 to 3 means rain (more streaks in the air)
 (define-struct windshield
-  ([beads (ListOf Raindrop)] [frame Integer] [wipers Boolean] [wiper-phase Integer]))
+  ([beads (ListOf Raindrop)] [frame Integer] [strength Integer] [wipers Boolean] [wiper-phase Integer]))
 
 
 
@@ -64,11 +65,11 @@
 
 ;dry-windshield
 ;defines an initially empty rain state
-(define dry-windshield (make-windshield empty 0 #false 0))
+(define dry-windshield (make-windshield empty 0 0 #false 0))
 
 ;start-windshield
-;defines a starting state containing 60 drops
-(define start-windshield (make-windshield (build-list 60 new-drop) 0 #false 0))
+;defines a rainy starting state containing 60 drops
+(define start-windshield (make-windshield (build-list 60 new-drop) 0 2 #false 0))
 
 ;advance-drop
 ;moves one drop
@@ -119,8 +120,10 @@
 
 ;windshield-tick
 (define (windshield-tick world)
-  (local [(define drops
-            (cons (new-drop 0) (filter drop-visible? (map advance-drop (windshield-beads world)))))
+  (local [(define moved (filter drop-visible? (map advance-drop (windshield-beads world))))
+          ;a dry windshield gets no new drops
+          (define drops
+            (if (zero? (windshield-strength world)) moved (cons (new-drop 0) moved)))
           (define phase
             (cond
               [(not (wipers-moving? world)) 0]
@@ -131,6 +134,7 @@
          (wipe-drops drops phase)
          drops)
      (add1 (windshield-frame world))
+     (windshield-strength world)
      (windshield-wipers world)
      phase)))
 
@@ -138,10 +142,17 @@
 
 ;; @CONTROLS
 
+;set-rain-strength
+;changes the rain strength: 0 is dry, 1 to 3 is rain
+(define (set-rain-strength world strength)
+  (make-windshield (windshield-beads world) (windshield-frame world) strength
+                   (windshield-wipers world) (windshield-wiper-phase world)))
+
 ;toggle-wipers
 (define (toggle-wipers world)
   (make-windshield (windshield-beads world) (windshield-frame world)
-                  (not (windshield-wipers world)) (windshield-wiper-phase world)))
+                   (windshield-strength world)
+                   (not (windshield-wipers world)) (windshield-wiper-phase world)))
 
 ;windshield-key
 ;press w to use wippers
@@ -200,8 +211,8 @@
 
 (define (draw-windshield world)
   (overlay (draw-windshield-and-drop world)
-           (draw-rain-streaks 44
-                             (windshield-frame world) cloudy-day)))
+           (draw-rain-streaks (* 22 (windshield-strength world))
+                              (windshield-frame world) cloudy-day)))
 
 
 
@@ -223,15 +234,20 @@
 (check-expect (drop-visible? (make-raindrop 100 100 3)) #true)
 (check-expect (drop-visible? (make-raindrop 100 280 3)) #false)
 (check-expect (wiper-angle 45) 150)
-(check-expect (toggle-wipers (make-windshield empty 0 #false 0)) (make-windshield empty 0 #true 0))
-(check-expect (windshield-key (make-windshield empty 0 #false 0) "x") (make-windshield empty 0 #false 0))
-(check-expect (windshield-wiper-phase (windshield-tick (make-windshield empty 0 #true 89))) 0)
+(check-expect (toggle-wipers (make-windshield empty 0 0 #false 0)) (make-windshield empty 0 0 #true 0))
+(check-expect (windshield-key (make-windshield empty 0 0 #false 0) "x") (make-windshield empty 0 0 #false 0))
+(check-expect (windshield-wiper-phase (windshield-tick (make-windshield empty 0 0 #true 89))) 0)
+(check-expect (windshield-beads (windshield-tick dry-windshield)) empty)
+(check-expect (length (windshield-beads (windshield-tick (set-rain-strength dry-windshield 2)))) 1)
+(check-expect (windshield-strength (set-rain-strength dry-windshield 2)) 2)
 
 (provide Windshield
          start-windshield
          dry-windshield
          windshield?
          windshield-frame
+         windshield-strength
+         set-rain-strength
          windshield-wipers
          windshield-wiper-phase
          windshield-tick
