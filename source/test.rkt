@@ -904,6 +904,8 @@
 (define ROUTE-TEST-ARRIVAL (pick-points-landing ROUTE-TEST-POINTS))
 (define ROUTE-TEST-PANNED (browse-menu-map ROUTE-TEST-SELECTED "right"))
 (define ROUTE-TEST-ZOOMED (browse-menu-map ROUTE-TEST-PANNED "+"))
+
+
 ;; ORIGINAL MAPPING TESTS (Edoardo Fiorini; moved from mapping.rkt)
 ;; All 54 original cases and their inputs are retained. Absolute tolerances,
 ;; coordinate/tile oracles and shifted URLs were corrected where necessary.
