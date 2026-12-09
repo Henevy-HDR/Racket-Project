@@ -1,208 +1,198 @@
-;; The first three lines of this file were inserted by DrRacket. They record metadata
-;; about the language level of this file in a form that our tools can easily process.
-#reader(lib "htdp-advanced-reader.ss" "lang")((modname mapping) (read-case-sensitive #t) (teachpacks ((lib "sludges.rkt" "teachpack" "htdp"))) (htdp-settings #(#t constructor repeating-decimal #t #t none #f ((lib "sludges.rkt" "teachpack" "htdp")) #f)))
-; Filename: mapping.rkt
-; Date: 1.12.2026
-; Author: Edoardo Fiorini
-; Purpose: projects a geographical (decimal degree) coordinate
-;          into a map with a certain zoom, using the API of
-;          the Web Mercator-based OpenStreetMap mapping system
-;          to fetch the correct tile.
-;          Also, it provides functions to add an airplane-marker
-;          in the exact place of the map where the point is located.
-
-; Geographical conventions
-; a) When a (x, y) degree coordinate is given, it
-; always has to be interpreted as x = longitude and
-; y = latitude
-; b) Positive-negative orientation:
-; x: positive east, negative west
-; y: positive north, negative south
-
-; TODO ;; add interpolation for the plane (?), check altitude->zoom
+; Filename: map_point_picker.rkt
+; Date: 30 Nov
+; Author: Leonida Ilioska, Edoardo Fiorini, Lorenzo Felix
+; Purpose: implements the functions and the rendering needed
+;          to select the beginning and finishing (departure
+;          and destination) points (i.e. longitude and latitude)
+;          coordinates by Picking on an interactive map.
 
 (require 2htdp/image)
+(require 2htdp/universe)
 (require math/base)
-(require net/url)
-(require json)
 (require "model.rkt")
+(require "mapping.rkt")
 
-; Graphical assets
-; Airplane marker icon
-(define airplane_marker (scale 0.05 (bitmap "../resources/images/airplane_marker.png")))
+; A PickPoints is composed of:
+; takeoff, landing, center-takeoff-map, center-destination-map: DegreeCoordinate
+; altering-takeoff-map?: Integer
 
-; OSM (Open Street Map) constants
-; Base URL for API
-(define OSM_base_url "https://tile.openstreetmap.org")
-; Image extension for tiles
-(define OSM_image_extension ".png")
+(define-struct pick-points
+  ([takeoff DegreeCoordinate] [landing DegreeCoordinate]
+   [center-takeoff-map DegreeCoordinate] [center-landing-map DegreeCoordinate]
+   [altering-takeoff-map? Boolean] [takeoff-landing-zooms Posn]))
 
-; Startup coordinates
-; Standard takeoff location for flight 
-(define MAP-ORIGIN (make-degree-coordinate 11.3465 44.4942))
+; Default locations are tied to MAP_ORIGIN (see mapping.rkt)
+(define INITIAL-PICK-POINTS (make-pick-points MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN #true (make-posn 12 12)))
 
-; MAP-ORIGIN's parallel circumference using the WGS 84
-; (i.e. longitude-latitude reference) equatorial radius in metres.
-(define CIRCUMFERENCE-AT-ORIGIN
-  (* 2 pi 6378137 (cos (degrees->radians (degree-coordinate-y MAP-ORIGIN)))))
+; interpretation: it represents the state of the currently selected takeoff
+; and destination points, plus the display of the maps used to selected them,
+; including the degree coordinate of centers of the tiles being displayed in the
+; map, whether the user is moving +/-/r/l/u/d in the takeoff map (or not).
 
-; Open Topo Data (OTD) constants
-; Head URL (before query operands)
-(define OTD_head_url "https://api.opentopodata.org/v1/srtm90m?locations=")
-; Tail URL (specifies the interpolation method, which is bilinear)
-(define OTD_tail_url "&interpolation=bilinear")
+(: tile_and_remainder->deg_coord (Posn Integer Number Number -> DegreeCoordinate))
+; converts a point inside a tile (defined by rows and columns,
+; the two of them being stored in the first Posn field), based
+; on the zoom and the inner x and y coordinates (always
+; starting from the top-left corner!)
 
-(: distance->degree-coord (Position DegreeCoordinate -> DegreeCoordinate))
-; computes the new degree coordinates (from the initial longitudine-latitude
-; ones) applying an x-y distance in meters to it, using the local flat-Earth approximation.
-
-(define (distance->degree-coord posn initial-degree-posn)
-  (make-degree-coordinate
-   (+ (degree-coordinate-x initial-degree-posn)
-      ;; Longitude degrees become narrower as latitude increases.
-      (/ (Position-x posn)
-         (* 111320 (cos (degrees->radians
-                         (max -85.051128 (min 85.051128
-                                              (degree-coordinate-y initial-degree-posn))))))))
-   (+ (degree-coordinate-y initial-degree-posn)
-                          (/ (Position-y posn) 111320))))
-
-
-
-(: coordinates->tile-columns (DegreeCoordinate Number -> Posn))
-; Projects longitude and latitude to integer
-; Web Mercator tile coordinates based on zoom level
-; (i.e. for a zoom level of 0-19 (19 being high zoom-in),
-; it divides the world into a (2^z)x(2^z) grid, for a
-; total of 4^z tiles, and returns the x-y columns).
-
-(define (coordinates->tile-columns coordinates zoom)
-    (make-posn (exact-floor (posn-x (coordinates->tile-columns-raw coordinates zoom)))
-               (exact-floor (posn-y (coordinates->tile-columns-raw coordinates zoom)))))
-
-
-(: coordinates->tile-columns-raw (DegreeCoordinate Number -> Posn))
-; returns the raw (i.e. not floored to the nearest
-; integer) longitude and latitude columns.
-
-(define (coordinates->tile-columns-raw coordinates zoom)
+(define (tile_and_remainder->deg_coord tile zoom x y)
   (local [(define n (expt 2 zoom))
-          (define longitude (degree-coordinate-x coordinates))
-          (define latitude (degree-coordinate-y coordinates))
-          (define x (- longitude (* 360 (floor (/ (+ longitude 180) 360)))))
-          (define y (degrees->radians (max -85.051128 (min 85.051128 latitude))))]
-    (make-posn (* n (/ (+ x 180) 360))
-               (* 0.5 n (- 1 (/ (log (+ (tan y) (/ 1 (cos y)))) pi))))))
+          (define longitude (- (* 360 (/ (+ (posn-x tile) x) n)) 180))
+          (define mercator-y (* pi (- 1 (* 2 (/ (+ (posn-y tile) y) n)))))
+          (define latitude (radians->degrees (atan (sinh mercator-y))))]
+    (make-degree-coordinate longitude latitude)))
 
+(define TILE-1 (make-posn 1 3))
+(define TILE-2 (make-posn 492 399))
+(define TILE-3 (make-posn -189 20))
 
-(: get-url (Posn Number -> String))
-; interpretation: constructs the URL address of a tile
-; in the OSM website from the tile columns and the zoom level
-; (BASE_URL/{z}/{x}/{y}.png).
+(define ZOOM-1 2)
+(define ZOOM-2 15)
+(define ZOOM-3 8)
 
+(check-within (tile_and_remainder->deg_coord TILE-1 ZOOM-1 0 0) (make-degree-coordinate -90 -66.5132) 0.1)
+(check-within (tile_and_remainder->deg_coord TILE-2 ZOOM-2 73 -12) (make-degree-coordinate -173.7927 84.6705) 0.1)
+(check-within (tile_and_remainder->deg_coord TILE-3 ZOOM-3 4 5) (make-degree-coordinate -440.1563 80.8728) 0.1)
 
-(define (get-url coordinates zoom-level)
-  (string-append OSM_base_url "/"
-                 (number->string zoom-level) "/"
-                 (number->string (posn-x coordinates)) "/"
-                 (number->string (posn-y coordinates))
-                 OSM_image_extension))
+(define LUGANO_coord (make-degree-coordinate 8.9600 46.0101))
+(define ZURICH_coord (make-degree-coordinate 8.5417 47.3769))
+(define ROME_coord (make-degree-coordinate 12.4964 41.9028))
+(define NEWYORK_coord (make-degree-coordinate -74.0060 40.7128))
+(define MOSCOW_coord (make-degree-coordinate 37.6173 55.7558))
+(define MANILA_coord (make-degree-coordinate 120.9842 14.5995))
 
+(: handle-mouse (PickPoints Boolean Number Number -> PickPoints))
+; Allows to select a point into the tile, converting it into decimal
+; degrees, and re-centers the edited map on the tile that now
+; contains the selected point (so it keeps being visible on later
+; zoom/pan). The other map's center is left untouched.
+(define (handle-mouse points departure? x y)
+  (local [(define takeoff-center (pick-points-center-takeoff-map points))
+          (define landing-center (pick-points-center-landing-map points))
+          (define zooms (pick-points-takeoff-landing-zooms points))
+          (define takeoff-tile (coordinates->tile-columns takeoff-center (posn-x zooms)))
+          (define landing-tile (coordinates->tile-columns landing-center (posn-y zooms)))
+          (define altered-takeoff (tile_and_remainder->deg_coord takeoff-tile (posn-x zooms) x y))
+          (define altered-landing (tile_and_remainder->deg_coord landing-tile (posn-y zooms) x y))]
+    (make-pick-points (if departure? altered-takeoff (pick-points-takeoff points))
+                      (if departure? (pick-points-landing points) altered-landing)
+                      (if departure? altered-takeoff takeoff-center)
+                      (if departure? landing-center altered-landing)
+                      (pick-points-altering-takeoff-map? points)
+                      zooms)))
 
-(: position->tile-url (Position DegreeCoordinate Number -> String))
-; returns the URL for a coordinate by applying to it
-; a distance in meters.
+(: move-view (PickPoints Integer Integer Integer -> PickPoints))
+; shifts the center of a point (the one relative to the takeoff or the destination
+; map) by creating a new PickPoint which only changes one of the two centers
+; according to the shift_point function
+(define (move-view pick_points dx dy zoom-change)
+(local [(define takeoff-zoom (posn-x (pick-points-takeoff-landing-zooms pick_points)))
+        (define landing-zoom (posn-y (pick-points-takeoff-landing-zooms pick_points)))
+        (define updated-takeoff-zoom (max 0 (min 19 (+ takeoff-zoom zoom-change))))
+        (define updated-landing-zoom (max 0 (min 19 (+ landing-zoom zoom-change))))]
+  (cond
+      [(pick-points-altering-takeoff-map? pick_points)
+       (make-pick-points (pick-points-takeoff pick_points)
+                         (pick-points-landing pick_points)
+                         (shift_point (pick-points-center-takeoff-map pick_points)
+                                      dx dy updated-takeoff-zoom 0)
+                         (pick-points-center-landing-map pick_points)
+                         (pick-points-altering-takeoff-map? pick_points)
+                         (make-posn updated-takeoff-zoom landing-zoom))]
+      [else
+       (make-pick-points (pick-points-takeoff pick_points)
+                         (pick-points-landing pick_points)
+                         (pick-points-center-takeoff-map pick_points)
+                         (shift_point (pick-points-center-landing-map pick_points)
+                                      dx dy updated-landing-zoom 0)
+                         (pick-points-altering-takeoff-map? pick_points)
+                         (make-posn takeoff-zoom updated-landing-zoom))])))
 
-(define (position->tile-url distance origin zoom)
-  (get-url
-   (coordinates->tile-columns
-    (distance->degree-coord distance origin) zoom) zoom))
+(define PICK-POINTS-1 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #true (make-posn 7 7)))
+(define PICK-POINTS-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #false (make-posn 7 7)))
+(define PICK-POINTS-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #false (make-posn 13 14)))
+(define PICK-POINTS-4 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #true (make-posn 13 14)))
 
+(define PICK-POINTS-CHECK-1 (make-pick-points LUGANO_coord ZURICH_coord (make-degree-coordinate 8.96 44.0222) ZURICH_coord #true (make-posn 7 7)))
+(define PICK-POINTS-CHECK-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord (make-degree-coordinate 14.1667 47.3769) #false (make-posn 7 7)))(define PICK-POINTS-CHECK-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord (make-degree-coordinate 37.6612 55.7186) #false (make-posn 13 14)))
 
-(: load-tile-from-url (String -> Image))
-; gives the tile for a specific OSM's URL
-; using bitmap/url.
+(check-within (move-view PICK-POINTS-1 0 1 0) PICK-POINTS-CHECK-1 0.1)
+(check-within (move-view PICK-POINTS-2 2 0 0) PICK-POINTS-CHECK-2 0.1)
+(check-within (move-view PICK-POINTS-3 2 3 0) PICK-POINTS-CHECK-3 0.1)
 
-(define (load-tile-from-url url)
-  (bitmap/url url))
+(: shift_point (DegreeCoordinate Number Number Number Number -> DegreeCoordinate))
+; shifts a decimal degree coordinate by dx tile right/left,
+; dy up or down (right and up being positive) and updates the
+; zoom based on zoom-change.
+(define (shift_point deg_coord dx dy zoom zoom-change)
+  (local [(define n (expt 2 zoom))
+          (define tile (coordinates->tile-columns-raw deg_coord zoom))
+          (define x (- (+ (posn-x tile) dx) (* n (floor (/ (+ (posn-x tile) dx) n)))))
+          (define y (max 0
+                         (min n (+ (posn-y tile) dy))))
+          (define updated-zoom (max 0
+                                    (min 19 (+ zoom zoom-change))))
+          (define coord (tile_and_remainder->deg_coord (make-posn 0 0) updated-zoom x y))]
+    (if (and (= x (posn-x tile)) (= y (posn-y tile)))
+        deg_coord
+        coord)))
 
+(check-within (shift_point LUGANO_coord 0 1 12 0) (make-degree-coordinate 8.9600 45.9490) 0.1)
+(check-within (shift_point MOSCOW_coord 1 0 19 0) (make-degree-coordinate 37.6166 55.7558) 0.1)
+(check-within (shift_point ROME_coord 0 1 2 0) (make-degree-coordinate 12.4964 -40.0438) 0.1)
+(check-within (shift_point MANILA_coord 0 0 0 0) MANILA_coord 0.1)
 
-(: deg_coordinates->tile (Position DegreeCoordinate Number -> Image))
-; applies the previously defined functions to directly fetch
-; a desired tile from the OSM's API by providing it the
-; degree coordinates of a point. 
-(define (deg_coordinates->tile distance coordinates zoom)
-  (load-tile-from-url
-   (get-url
-    (coordinates->tile-columns
-     (distance->degree-coord distance coordinates) zoom) zoom)))
+(: change-editing-point (PickPoints -> PickPoints))
+; inverts whether the takeoff or the landing display
+; is being edited or not.
+(define (change-editing-point points)
+(make-pick-points (pick-points-takeoff points)
+                         (pick-points-landing points)
+                         (pick-points-center-takeoff-map points)
+                         (pick-points-center-landing-map points)
+                         (not (pick-points-altering-takeoff-map? points))
+                         (pick-points-takeoff-landing-zooms points)))
 
+(check-expect (change-editing-point PICK-POINTS-1) PICK-POINTS-2)
+(check-expect (change-editing-point PICK-POINTS-3) PICK-POINTS-4)
 
-(: get-tile-pixel-remainder (DegreeCoordinate Number -> Posn))
-; Calculates the pixel offset of the actual point
-; within the standard-OSM 256-pixel tile, starting from the top-left
-; corner (i.e. says where in the larger tile-area the
-; coordinate really lies).
+(: handle-key (PickPoints KeyEvent -> PickPoints))
+; implements moving and zooming in the map
+; by zooming in by 1 or out by 1 (keys "+"
+; and "-"), by one tile left or right ("left"
+; and "right") and up or down (where up is
+; equivalent to north, "up" and "down").
 
-(define (get-tile-pixel-remainder coordinates zoom)
-  (local [
-          (define tile-x (posn-x (coordinates->tile-columns-raw coordinates zoom)))
-          (define tile-y (posn-y (coordinates->tile-columns-raw coordinates zoom)))]
-    (make-posn (* 256 (- tile-x (floor tile-x)))
-               (* 256 (- tile-y (floor tile-y))))))
+(define (handle-key points key)
+  (cond
+    [(key=? key "c") (change-editing-point points)]
+    [(key=? key "left") (move-view points -1 0 0)]
+    [(key=? key "right") (move-view points 1 0 0)]
+    [(key=? key "up") (move-view points 0 -1 0)]
+    [(key=? key "down") (move-view points 0 1 0)]
+    [(key=? key "+") (move-view points 0 0 1)]
+    [(key=? key "-") (move-view points 0 0 -1)]
+    [else points]))
 
+(provide PickPoints INITIAL-PICK-POINTS handle-mouse handle-key
+         pick-points-takeoff pick-points-landing pick-points-center-takeoff-map
+         pick-points-center-landing-map pick-points-takeoff-landing-zooms
+         pick-points-altering-takeoff-map?)
 
-(: add_marker_to_map (DegreeCoordinate Number Number Image -> Image))
-; Overlays airplane marker (rotated by the heading of the aicraft) on
-; the map with a displacement in pixel equal to what was floored out
-; before in order to get the x-y tile columns.
-; Note: place-image offsets from the center point, with
-; x: positive right, negative left
-; y: positive down, negative up
-
-(define (add_marker_to_map coordinates dir zoom img)
-  (place-image  (rotate dir airplane_marker) 
-               (posn-x (get-tile-pixel-remainder coordinates zoom))
-               (posn-y (get-tile-pixel-remainder coordinates zoom)) img))
-
-(: distance-to-point (DegreeCoordinate DegreeCoordinate -> Number))
-; calculates the distance in meters using Haversine formula
-(define (distance-to-point point1 point2)
-                   (local [(define lon1 (degree-coordinate-x point1))
-                           (define lat1 (degree-coordinate-y point1))
-                           (define lon2 (degree-coordinate-x point2))
-                           (define lat2 (degree-coordinate-y point2))
-                           (define phi1 (* lat1 (/ pi 180)))
-                           (define phi2 (* lat2 (/ pi 180)))
-                           (define delta-phi (* (- lat2 lat1) (/ pi 180)))
-                           (define delta-lambda (* (- lon2 lon1) (/ pi 180)))
-                           (define a (+ (expt (sin (/ delta-phi 2)) 2) (* (cos phi1) (cos phi2) (expt (sin (/ delta-lambda 2)) 2))))
-                           (define c (* 2 (atan (sqrt a) (sqrt (- 1 a)))))
-                           (define Earth-radius 6371000)]
-                     (* Earth-radius c)))
-
-(: has_aircraft_arrived? (DegreeCoordinate DegreeCoordinate Number -> Boolean))
-; determines whether the aircraft has reached a certain
-; radial distance from a certain point
-
-(define (has_aircraft_arrived? a b r)
-(not (> (- (distance-to-point a b) r) 0)))
-
-(: altitude->zoom (Number -> Integer))
-; Treat the single map tile as a 90-degree downward view over flat ground,
-; so its target width is twice the aircraft's altitude in metres.
-; At the map's starting latitude, each zoom level halves the tile width.
-
-(define (altitude->zoom altitude)
-  (local [(define ground-width (* 2 (max 1 altitude)))
-          (define zoom (log (/ CIRCUMFERENCE-AT-ORIGIN ground-width) 2))]
-    (exact-round (max 0 (min 19 zoom)))))
-
-(provide MAP-ORIGIN)
-(provide deg_coordinates->tile)
-(provide altitude->zoom)
-(provide position->tile-url)
-(provide add_marker_to_map distance->degree-coord)
-(provide coordinates->tile-columns get-tile-pixel-remainder)
-(provide coordinates->tile-columns-raw)
-(provide has_aircraft_arrived?)
+; Note on AI for mapping.rkt and map_point_picker.rkt.
+; I used Claude Pro and ChatGpt to 
+; perform the following operations:
+; - automate repetitive tasks (like filling 6 test
+;   statements for already specified values);
+; - independently perform the mathematical calculations
+;   for the tests with my formulas;
+; - in the late stages, to understand why 4 families
+;   of tests were having issues;
+; - to guide me through the implementation of the
+;   mathematical models for mapping (I also provided
+;   it my code so it could understand the next steps)
+; - to understand why the zooming bug of the center
+;   coordinates was happening
+; - in the late stages, to debug functions in map_point_picker.rkt
+;   and understand whether the issues were in launcher_menu.rkt or not.
+;   [Edoardo Fiorini]
