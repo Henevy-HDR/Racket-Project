@@ -87,7 +87,9 @@ The flight model assumes constant air density and simplified aerodynamic coeffic
 
 The final implementation successfully compiles under DrRacket 9.3 using Advanced Student Language (ASL) and Sludges. All 500 executed automated tests pass.
 
-The test suite covers aircraft physics, flight controls, navigation, geographical calculations, cockpit instruments, weather effects, animations, world-state transitions and asynchronous map downloads. Tests are centralized in `source/test.rkt`.
+The test suite covers aircraft physics, flight controls, navigation, geographical calculations, cockpit instruments, weather effects, animations, world-state transitions and asynchronous map downloads. 
+
+Due to the length and complexity of the code, all tests are centralized in source/test.rkt to improve the readability and maintainability of the individual source files. By separating testing from implementation, each module remains concise and focused on its intended functionality, while providing a single entry point for executing and validating the entire test suite.
 
 Live network tests remain optional to ensure reproducible offline testing.
 

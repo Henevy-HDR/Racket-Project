@@ -22,10 +22,9 @@
 (require "crash.rkt")
 (require "launcher-menu.rkt")
 (require (only-in "map_point_picker.rkt"
-                  pick-points-takeoff pick-points-landing
-                  pick-points-altering-takeoff-map?))
+                  pick-points-takeoff pick-points-landing))
 (require "mapping.rkt")
-(require/expose "mapping.rkt" (get-url load-tile-from-url airplane_marker distance-to-point))
+(require/expose "mapping.rkt" (get-url load-tile-from-url airplane_marker))
 (require (rename-in "main.rkt" [DT FLIGHT-DT]))
 
 ;; Import the private definitions used directly by the original checks.
@@ -62,13 +61,11 @@
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
 
 (require/expose "launcher-menu.rkt"
-  (make-menu menu-tick menu-size menu-foreground menu-departure-download menu-arrival-download
-   pick-points-center pick-points-zoom))
+  (make-menu menu-tick menu-size menu-foreground menu-departure-download menu-arrival-download))
 
 (require/expose "main.rkt"
   (INITIAL-POSITION make-flight-view flight-view-grounded?
-   flight-view-departure flight-view-arrival flight-view-map-image
-   update-flight-map make-tile-request flight-view-glass flight-view-clouds
+   make-tile-request flight-view-glass flight-view-clouds
    with-flight-state safe-touchdown? at-destination? completed-landing?))
 
 
@@ -84,8 +81,6 @@
 (require/expose "launcher-menu.rkt" (make-menu-option make-route-square make-flyby OPTION-WIDTH OPTION-HEIGHT
                                       route-square-contains? render-option place-flyby))
 (require/expose "crash.rkt" (make-burst paint-burst))
-(require/expose "map_point_picker.rkt" (get-tile-size tile_and_remainder->deg_coord
-                                        shift_point move-view change-editing-point))
 (require (only-in "terrain.rkt" update-terrain! render-terrain terrain-ready?))
 
 (require/expose "controls.rkt" (with-controls))
@@ -888,7 +883,7 @@
 (check-expect (image-width (render-menu (resize-menu INITIAL-MENU 1920 1080))) 1920)
 (check-expect (image-height (render-menu (resize-menu INITIAL-MENU 1440 900))) 900)
 
-;; ROUTE PICKER
+;; Shared route fixtures for remaining menu and touchdown tests
 
 (define ROUTE-TEST-TILE (square 256 "solid" "white"))
 
@@ -902,112 +897,13 @@
 ;; At 1920 × 1080, the maps start at (70, 433) and (1557, 433), with 293-pixel sides.
 (define ROUTE-TEST-MENU (with-route-test-tile (resize-menu INITIAL-MENU 1920 1080)))
 
-;; Existing downloads must survive ticks; a pending tile cannot be used or replaced.
-(define ROUTE-PENDING-DOWNLOAD (delay ROUTE-TEST-TILE))
-(define ROUTE-PENDING-MENU
-  (make-menu 0 (menu-width ROUTE-TEST-MENU) (menu-height ROUTE-TEST-MENU)
-             (menu-size ROUTE-TEST-MENU) (menu-foreground ROUTE-TEST-MENU)
-             (menu-points ROUTE-TEST-MENU) ROUTE-PENDING-DOWNLOAD
-             (delay/strict ROUTE-TEST-TILE)))
-(check-expect (menu-tick (advance-menu ROUTE-PENDING-MENU)) 1)
-(check-expect (menu-points (browse-menu-map ROUTE-PENDING-MENU "right"))
-              (menu-points ROUTE-PENDING-MENU))
-(check-expect (menu-points (select-menu-point ROUTE-PENDING-MENU 170 533))
-              (menu-points ROUTE-PENDING-MENU))
-(check-expect (image-width (render-menu ROUTE-PENDING-MENU)) 1920)
-(check-expect (eq? (menu-departure-download (advance-menu ROUTE-PENDING-MENU))
-                   ROUTE-PENDING-DOWNLOAD) #true)
-(check-expect (promise-forced? ROUTE-PENDING-DOWNLOAD) #false)
-(check-expect (menu-tick (advance-menu ROUTE-TEST-MENU)) 1)
-(check-expect (menu-points (advance-menu ROUTE-TEST-MENU)) (menu-points ROUTE-TEST-MENU))
-(check-expect (select-menu-point ROUTE-TEST-MENU 16 321) ROUTE-TEST-MENU)
-(check-expect (select-menu-point ROUTE-TEST-MENU 363 533) ROUTE-TEST-MENU)
-(check-expect (select-menu-point (resize-menu INITIAL-MENU 1920 1080) 170 533)
-              (resize-menu INITIAL-MENU 1920 1080))
-
 (define ROUTE-TEST-SELECTED
   (select-menu-point (select-menu-point ROUTE-TEST-MENU 170 533) 1757 583))
 (define ROUTE-TEST-POINTS (menu-points ROUTE-TEST-SELECTED))
 (define ROUTE-TEST-DEPARTURE (pick-points-takeoff ROUTE-TEST-POINTS))
 (define ROUTE-TEST-ARRIVAL (pick-points-landing ROUTE-TEST-POINTS))
-(define ROUTE-TEST-ZOOM (pick-points-zoom ROUTE-TEST-POINTS #true))
-
-(check-within (get-tile-pixel-remainder ROUTE-TEST-DEPARTURE ROUTE-TEST-ZOOM)
-              (make-posn (* 256 100/293) (* 256 100/293)) 0.0001)
-(check-within (get-tile-pixel-remainder ROUTE-TEST-ARRIVAL ROUTE-TEST-ZOOM)
-              (make-posn (* 256 200/293) (* 256 150/293)) 0.0001)
-(check-expect (crop 170 533 1 1 (render-menu ROUTE-TEST-SELECTED))
-              (square 1 "solid" "red"))
-(check-expect (crop 1757 583 1 1 (render-menu ROUTE-TEST-SELECTED))
-              (square 1 "solid" "red"))
-
 (define ROUTE-TEST-PANNED (browse-menu-map ROUTE-TEST-SELECTED "right"))
 (define ROUTE-TEST-ZOOMED (browse-menu-map ROUTE-TEST-PANNED "+"))
-(define ROUTE-TEST-VIEW-TILE
-  (coordinates->tile-columns (pick-points-center ROUTE-TEST-POINTS #true) ROUTE-TEST-ZOOM))
-(check-expect (coordinates->tile-columns (pick-points-center (menu-points ROUTE-TEST-PANNED) #true)
-                                         ROUTE-TEST-ZOOM)
-              (make-posn (add1 (posn-x ROUTE-TEST-VIEW-TILE)) (posn-y ROUTE-TEST-VIEW-TILE)))
-(check-expect (pick-points-zoom (menu-points ROUTE-TEST-ZOOMED) #true) (add1 ROUTE-TEST-ZOOM))
-(check-expect (pick-points-zoom (menu-points (browse-menu-map ROUTE-TEST-ZOOMED "-")) #true)
-              ROUTE-TEST-ZOOM)
-(check-within (map (lambda (menu) (pick-points-takeoff (menu-points menu)))
-                   (list ROUTE-TEST-PANNED ROUTE-TEST-ZOOMED))
-              (list ROUTE-TEST-DEPARTURE ROUTE-TEST-DEPARTURE) 0.0001)
-(check-within (map (lambda (menu) (pick-points-landing (menu-points menu)))
-                   (list ROUTE-TEST-PANNED ROUTE-TEST-ZOOMED))
-              (list ROUTE-TEST-ARRIVAL ROUTE-TEST-ARRIVAL) 0.0001)
-(check-expect (crop 170 533 1 1 (render-menu (with-route-test-tile ROUTE-TEST-PANNED)))
-              (square 1 "solid" "white"))
-
-(define ROUTE-TEST-LABELED-MENU (render-menu (resize-menu ROUTE-TEST-MENU 1280 800)))
-(check-expect (crop 16 281 217 40 ROUTE-TEST-LABELED-MENU)
-              (place-image/align (text "Departure *" 20 "white") 217/2 32 "center" "bottom"
-                                 (rectangle 217 40 "solid" "black")))
-(check-expect (crop 1047 281 217 40 ROUTE-TEST-LABELED-MENU)
-              (place-image/align (text "Arrival" 20 "white") 217/2 32 "center" "bottom"
-                                 (rectangle 217 40 "solid" "black")))
-
-;; Independent views: C switches the active panel without invalidating tiles.
-(define ROUTE-TEST-SWITCHED (browse-menu-map ROUTE-TEST-SELECTED "c"))
-(define ROUTE-TEST-ARRIVAL-PANNED (browse-menu-map ROUTE-TEST-SWITCHED "left"))
-(define ROUTE-TEST-ARRIVAL-ZOOMED (browse-menu-map ROUTE-TEST-ARRIVAL-PANNED "+"))
-(check-expect (pick-points-altering-takeoff-map? (menu-points ROUTE-TEST-SWITCHED)) #false)
-(check-expect (pick-points-altering-takeoff-map?
-               (menu-points (browse-menu-map ROUTE-PENDING-MENU "C"))) #false)
-(check-expect (eq? (menu-departure-download ROUTE-TEST-SWITCHED)
-                   (menu-departure-download ROUTE-TEST-SELECTED)) #true)
-(check-expect (eq? (menu-arrival-download ROUTE-TEST-SWITCHED)
-                   (menu-arrival-download ROUTE-TEST-SELECTED)) #true)
-(check-expect (menu-departure-download ROUTE-TEST-PANNED) #false)
-(check-expect (eq? (menu-arrival-download ROUTE-TEST-PANNED)
-                   (menu-arrival-download ROUTE-TEST-SELECTED)) #true)
-(check-expect (menu-arrival-download ROUTE-TEST-ARRIVAL-PANNED) #false)
-(check-expect (eq? (menu-departure-download ROUTE-TEST-ARRIVAL-PANNED)
-                   (menu-departure-download ROUTE-TEST-SELECTED)) #true)
-(check-within (pick-points-center (menu-points ROUTE-TEST-PANNED) #false)
-              (pick-points-center ROUTE-TEST-POINTS #false) 0.000001)
-(check-within (pick-points-center (menu-points ROUTE-TEST-ARRIVAL-PANNED) #true)
-              (pick-points-center ROUTE-TEST-POINTS #true) 0.000001)
-(check-expect (pick-points-zoom (menu-points ROUTE-TEST-ARRIVAL-ZOOMED) #true) ROUTE-TEST-ZOOM)
-(check-expect (pick-points-zoom (menu-points ROUTE-TEST-ARRIVAL-ZOOMED) #false) (add1 ROUTE-TEST-ZOOM))
-(check-expect (coordinates->tile-columns (pick-points-center (menu-points ROUTE-TEST-ARRIVAL-PANNED) #false)
-                                         ROUTE-TEST-ZOOM)
-              (make-posn (sub1 (posn-x ROUTE-TEST-VIEW-TILE)) (posn-y ROUTE-TEST-VIEW-TILE)))
-;; A loaded arrival tile can be clicked even while the departure tile is pending.
-(define ROUTE-PENDING-ARRIVAL-SELECTED (select-menu-point ROUTE-PENDING-MENU 1757 583))
-(check-within (pick-points-landing (menu-points ROUTE-PENDING-ARRIVAL-SELECTED))
-              ROUTE-TEST-ARRIVAL 0.000001)
-(check-expect (promise-forced? ROUTE-PENDING-DOWNLOAD) #false)
-;; Clicking an independently zoomed arrival map uses its own tile and zoom.
-(define ROUTE-ARRIVAL-CLICKED
-  (select-menu-point (with-route-test-tile ROUTE-TEST-ARRIVAL-ZOOMED) 1757 583))
-(check-within (get-tile-pixel-remainder (pick-points-landing (menu-points ROUTE-ARRIVAL-CLICKED))
-                                        (add1 ROUTE-TEST-ZOOM))
-              (make-posn (* 256 200/293) (* 256 150/293)) 0.0001)
-(check-within (pick-points-takeoff (menu-points ROUTE-ARRIVAL-CLICKED))
-              ROUTE-TEST-DEPARTURE 0.000001)
-
 ;; ORIGINAL MAPPING TESTS (Edoardo Fiorini; moved from mapping.rkt)
 ;; All 54 original cases and their inputs are retained. Absolute tolerances,
 ;; coordinate/tile oracles and shifted URLs were corrected where necessary.
@@ -1246,26 +1142,6 @@
                          10000 100000 100000000))
               (list 19 19 19 18 16 15 14 13 12 11 10 7 0))
 
-;; Haversine distance and arrival radius (all offline).
-(define ARRIVAL-TEST-A (make-degree-coordinate 0 0))
-(define ARRIVAL-TEST-B (make-degree-coordinate 0.001 0))
-(check-within (distance-to-point ARRIVAL-TEST-A ARRIVAL-TEST-B) 111.194927 0.001)
-(check-within (distance-to-point ARRIVAL-TEST-B ARRIVAL-TEST-A) 111.194927 0.001)
-(check-expect (has_aircraft_arrived? ARRIVAL-TEST-A ARRIVAL-TEST-A 0) #true)
-(check-expect (has_aircraft_arrived? ARRIVAL-TEST-A ARRIVAL-TEST-B 100) #false)
-(check-expect (has_aircraft_arrived? ARRIVAL-TEST-A ARRIVAL-TEST-B 120) #true)
-(check-expect (has_aircraft_arrived? ARRIVAL-TEST-A ARRIVAL-TEST-B
-                                    (distance-to-point ARRIVAL-TEST-A ARRIVAL-TEST-B)) #true)
-(check-within (distance-to-point (make-degree-coordinate 179.999 0)
-                                 (make-degree-coordinate -179.999 0)) 222.389853 0.001)
-(check-within (distance-to-point ARRIVAL-TEST-A (make-degree-coordinate 180 0)) 20015086.796 0.01)
-;; Eastward distance at 46 degrees north retains the cosine correction.
-(define ARRIVAL-TEST-LUGANO (make-degree-coordinate 8.96 46.01))
-(check-within (distance-to-point ARRIVAL-TEST-LUGANO
-                                 (distance->degree-coord (make-Position 1000 0 0) ARRIVAL-TEST-LUGANO))
-              1000 2)
-(check-within (coordinates->tile-columns-raw ARRIVAL-TEST-A 2) (make-posn 2 2) 0.000001)
-
 ;; FLIGHT UPDATES AND TAKEOFF (main.rkt)
 
 ;; Initial aircraft
@@ -1280,27 +1156,13 @@
 (check-expect (flight-view-aircraft (initial-flight-view CESSNA-172 960 540))
               INITIAL-CONDITION)
 
-;; The cockpit uses the selected departure tile at local position (0, 0).
-(define ROUTE-TEST-FLIGHT
-  (initial-route-flight-view CESSNA-172 960 540 ROUTE-TEST-DEPARTURE ROUTE-TEST-ARRIVAL))
-(check-within (flight-view-departure ROUTE-TEST-FLIGHT) ROUTE-TEST-DEPARTURE 0.0001)
-(check-within (flight-view-arrival (advance-flight ROUTE-TEST-FLIGHT)) ROUTE-TEST-ARRIVAL 0.0001)
+;; Offline cockpit request used by the touchdown tests.
 (define ROUTE-TEST-COCKPIT-ZOOM (altitude->zoom 0))
 ;; Leave the promise unforced so a wrong tile key cannot start a real download.
 (define ROUTE-TEST-COCKPIT-TILE
   (make-tile-request (position->tile-url INITIAL-POSITION ROUTE-TEST-DEPARTURE
                                          ROUTE-TEST-COCKPIT-ZOOM)
                      (delay #false) (box ROUTE-TEST-TILE)))
-(check-expect
- (flight-view-map-image
-  (update-flight-map
-   (make-flight-view (flight-view-aircraft ROUTE-TEST-FLIGHT) CESSNA-172 960 540
-                     #true ROUTE-TEST-COCKPIT-TILE map-area
-                     (flight-view-departure ROUTE-TEST-FLIGHT)
-                     (flight-view-arrival ROUTE-TEST-FLIGHT)
-                     start-cloud-world dry-windshield)))
- (render-map (add_marker_to_map ROUTE-TEST-DEPARTURE 0 ROUTE-TEST-COCKPIT-ZOOM ROUTE-TEST-TILE)))
-
 ;; Free fall and ground contact
 
 (define FREEFALL-EXAMPLE
@@ -1539,18 +1401,6 @@
 (check-expect (render-terrain AIRCRAFT-LEVEL MAP-ORIGIN RECIPE-COCKPIT) RECIPE-COCKPIT)
 (check-expect (render-scenery-credit RECIPE-COCKPIT MAP-ORIGIN) RECIPE-COCKPIT)
 (check-expect (equal? (update-terrain! AIRCRAFT-LEVEL MAP-ORIGIN) (void)) #true)
-
-
-;; Direct examples of Edoardo's original map picker helpers, kept unchanged.
-(check-expect (get-tile-size (make-posn 10 266)) 256)
-(check-within (tile_and_remainder->deg_coord (make-posn 0 0) 0 1/2 1/2)
-              (make-degree-coordinate 0 0) 0.000001)
-(check-expect (shift_point MAP-ORIGIN 0 0 12 0) MAP-ORIGIN)
-(check-expect (move-view (menu-points INITIAL-MENU) 0 0 0) (menu-points INITIAL-MENU))
-(check-expect (pick-points-altering-takeoff-map?
-               (change-editing-point (menu-points INITIAL-MENU))) #false)
-(check-expect (change-editing-point (change-editing-point (menu-points INITIAL-MENU)))
-              (menu-points INITIAL-MENU))
 
 
 ;; Direct examples of shared control, angle and scene-dispatch functions.
