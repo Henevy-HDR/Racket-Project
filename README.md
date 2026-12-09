@@ -13,6 +13,7 @@ An interactive fullscreen flight simulator developed in Racket using the teachin
 1. Install the full desktop distribution of Racket 9.3, including DrRacket.
 2. If Sludges is not installed, run `raco pkg install --auto sludges` with the corresponding Racket installation.
 3. Keep `source/` and `resources/` together in the project directory. Open `source/launcher.rkt` in DrRacket and press **Run**. The source files already specify their teaching-language levels.
+4. Select Language -> Choose Language, and underneath `output syntax` disable `enable tracing` 
 
 Alternatively, from the project root in a desktop session:
 
