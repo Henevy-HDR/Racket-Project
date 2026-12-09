@@ -4,34 +4,33 @@
 
 Leonida Ilijoska, Lorenzo Felix, and Edoardo Fiorini
 
-The [project guide](docs/Project%20guide.pdf#page=7), §4, describes a 20–30 minute in-person interview in English. The group’s slot is within **10 December 2026, 09:00–12:30, room C1.04**. Confirm the exact assigned time, bring the laptop, and have all three members there. Everyone should be ready to explain the full program, including a part they did not write. The guide says English fluency is outside the grading criteria. Accurate explanations and familiarity with the work matter.
+The [project guide](Project%20guide.pdf#page=7), §4, describes a 20–30 minute in-person interview in English. The group’s slot is within **10 December 2026, 09:00–12:30, room C1.04**. Confirm the exact assigned time, bring the laptop, and have all three members there. Everyone should be ready to explain the full program, including a part they did not write. The guide says English fluency is outside the grading criteria. Accurate explanations and familiarity with the work matter.
 
-These answers follow the two local checkouts. The shared answers describe both versions unless marked **sandbox** or **main**. Rehearse from the exact version in the submitted archive.
+Demonstrate the **submitted version** (main). Answers marked **sandbox** describe the 3D-scenery experiment that was left out of the submission; use them only if the TA asks how the project evolved.
 
-| If asked about… | Main checkout | Experimental sandbox |
+| If asked about… | Submitted version (main) | Experimental sandbox (not submitted) |
 | --- | --- | --- |
-| Aircraft | Eight selectable aircraft | The same eight aircraft plus **9**, an experimental test plane |
-| Escape | Closes the simulator | Returns from flight or crash to the menu. Escape in the menu closes the simulator. |
+| Aircraft | Nine: eight real aircraft plus **9**, an experimental test plane | The same nine |
+| Escape | Returns from flight, crash or completion to the menu; Escape in the menu closes the simulator | The same |
 | Scenery | A raster cockpit map, sky, clouds, and windshield weather | Adds a 3D elevation mesh through the windshield |
-| Landing | Simulated flat ground | The same flat-ground rule, even over rendered hills |
-| Latest verified checks (6 December) | 280 of 282 passed. Two touchdown expectations fail. | 321 of 322 passed. Touchdown checks pass. The cruise-level check reports a `+nan.0` airspeed. |
+| Landing | Flat ground; a safe touchdown within 500 m of the arrival completes the route | The same flat-ground rule, even over rendered hills |
+| Tests (9 December) | All 577 checks in `test.rkt` pass | Not re-checked |
 
 ## Rehearse the demo
 
-1. **Before the interview**, run [launcher.rkt](source/launcher.rkt) in DrRacket with `sludges` installed. Keep the `source/` and `resources/` folders together. Confirm which checkout you will show.
+1. **Before the interview**, run [launcher.rkt](../source/launcher.rkt) in DrRacket with `sludges` installed. Keep the `source/` and `resources/` folders together. Confirm which checkout you will show.
 2. **Introduce the project and team.** Have each person give one concrete contribution, point to its code or tests, and name one part written by someone else that they can explain.
 3. **Show the route picker.** Pan with the arrows, zoom with plus or minus, and choose departure and arrival once a tile appears. If tiles are unavailable, use the default departure near Bologna and continue with the instruments.
 4. **Fly the Cessna 172 with 4.** Build throttle with W and tap Up as speed rises. Show how the instruments distinguish a ground roll from liftoff. Bank briefly, show the difference between instantaneous roll and gradually changing heading, then use Space to level the aircraft.
-5. **Show a rehearsed landing if time allows.** Descend toward zero altitude and watch the vertical speed indicator. A gentle touchdown leads to a ground roll. Have a rehearsed low-altitude case if you also want to demonstrate a crash. On the sandbox, use Escape to return to the menu. On main, Escape ends the session.
-6. **Open the code.** Be ready to trace one key, one tick, and one deterministic test. Keep `main.rkt`, `physics.rkt`, `mapping.rkt`, and `test.rkt` open. For a sandbox terrain demo, add `terrain.rkt` and `render-engine.rkt`.
-
+5. **Show a rehearsed landing if time allows.** Descend toward zero altitude and watch the vertical speed indicator. A gentle, level touchdown within 500 m of the arrival point starts the fireworks; elsewhere it leads to a ground roll. Have a rehearsed low-altitude case if you also want to demonstrate a crash. Escape returns to the menu.
+6. **Open the code.** Be ready to trace one key, one tick, and one deterministic test. Keep `main.rkt`, `physics.rkt`, `mapping.rkt`, and `test.rkt` open. 
 A 25-minute rehearsal can use two minutes for the overview and contributions, five for the demo, eight for code and data structures, five for tests, and five for changes and follow-ups. The TA may choose a different order. Practise answering in one or two sentences before expanding with an example.
 
 ## Overview, contributions, and scope
 
 **1. What does your project do?**
 
-We built a Racket flight simulator with a fullscreen aircraft menu and an instrument cockpit. The player chooses a departure, takes off, controls pitch, bank, and throttle, and can land on flat simulated ground. The map tracks the aircraft from its departure and the instruments show the resulting motion.
+We built a Racket flight simulator with a fullscreen aircraft menu and an instrument cockpit. The player chooses a departure and an arrival, takes off, controls pitch, bank, and throttle, and completes the route by landing safely near the arrival point. The map tracks the aircraft from its departure and the instruments show the resulting motion.
 
 **2. What is the main idea you want to demonstrate?**
 
@@ -53,45 +52,45 @@ Name a concrete task, the function or module it affected, and one decision or te
 
 **5. Which version are you demonstrating?**
 
-Name the checkout and start it from the submitted copy. Main has the eight standard aircraft and the raster map. The sandbox adds a test plane and terrain in the windshield. Use the comparison table when explaining Escape, terrain, or test results.
+The submitted version: nine aircraft, the raster map, and 2D sky and weather. The sandbox experiment added 3D terrain in the windshield; we left it out to keep the submission simpler and more predictable.
 
 **6. What changed from the original proposal?**
 
-The proposal described one aircraft state and a simulated map, with live map tiles as a possible extension. The current simulator has multiple airframes, live raster tiles, and separate menu, flight, and crash states. Takeoff and landing became part of the flight loop. Cockpit controls use keys, and the mouse selects route points. [Original proposal](docs/Project%20proposal.pdf)
+The proposal described one aircraft state and a simulated map, with live map tiles as a possible extension. The current simulator has multiple airframes, live raster tiles, and separate menu, flight, crash, and completion states. Takeoff and landing, optional in the proposal, became part of the flight loop. The README lists every change and why. Cockpit controls use keys, and the mouse selects route points. [Original proposal](Project%20proposal.pdf)
 
 **7. Why did the design evolve?**
 
-One airframe structure let us change aircraft parameters while sharing the same simulation. Adding a route picker and a crash scene gave the application three states with different needs. Using keys for flight controls kept input separate from drawing while leaving the mouse available for selecting points on the map.
+One airframe structure let us change aircraft parameters while sharing the same simulation. Adding a route picker and the crash and completion scenes gave the application several states with different needs. Using keys for flight controls kept input separate from drawing while leaving the mouse available for selecting points on the map.
 
 **8. Can you complete a route by landing at the selected arrival point?**
 
-The picker stores the arrival and the simulator carries it in `FlightView`. Landing checks ground contact and vertical speed. There is currently no arrival-distance check or mission completion message.
+Yes. The picker stores the arrival and the simulator carries it in `FlightView`. `completed-landing?` requires a transition from airborne to a safe ground roll, and `at-destination?` converts the local position to longitude/latitude and calls `has-aircraft-arrived?` with a 500 m radius. Then `start-completion` shows fireworks and plays music. Flying over the arrival without landing does not count.
 
 **9. What features from the proposal are still missing?**
 
-The simulator still lacks arrival confirmation, draggable cockpit controls, flight pause/resume, terrain collision, and stall or terrain alerts. Crash audio plays at impact. The stall effect is part of the flight equations.
+Draggable cockpit controls, flight pause/resume, typing destination coordinates, a destination marker on the cockpit map, terrain collision, and stall or terrain audio alerts. Crash and arrival audio play instead. The stall effect is part of the flight equations.
 
 **10. How would you start it on the TA’s laptop?**
 
-Use the full desktop Racket installation with the `sludges` package. Open `source/launcher.rkt` in DrRacket and click Run. Network access is useful for the map and, in the sandbox, terrain. The instruments and flight model are available while tiles load. [User guide](docs/Felix_Lorenzo_PF1_User.md)
+Use the full desktop Racket installation with the `sludges` package. Open `source/launcher.rkt` in DrRacket and click Run. Turn off **Enable tracing** in the language details first. Network access is useful for the map. The instruments and flight model are available while tiles load. [User guide](Felix_Lorenzo_PF1_User.md)
 
 ## Program structure, data types, and Racket design
 
 **11. What is the entry point and what makes it interactive?**
 
-`source/launcher.rkt` owns one fullscreen `big-bang`. It registers tick, draw, keyboard, mouse, and initial-size handlers. The result from an update handler becomes the world for the next event. [Launcher](source/launcher.rkt)
+`source/launcher.rkt` owns one fullscreen `big-bang`. It registers tick, draw, keyboard, mouse, and initial-size handlers, most of them defined in `simulator.rkt` so `test.rkt` can test them. The result from an update handler becomes the world for the next event. [Launcher](../source/launcher.rkt)
 
 **12. What is a `SimulatorWorld`?**
 
-It is either a `Menu` or a `FlightScene`. A `FlightScene` is either a `FlightView` or a `Crash`. The launcher dispatches with `menu?`, then the flight scenes dispatch with `crash?`.
+It is either a `Menu` or a `FlightScene`. A `FlightScene` is a `FlightView`, a `Crash` or a `Completion`. The launcher dispatches with `menu?`, then the flight scenes dispatch with `crash?` and `completion?`.
 
 **13. Why make menu, flight, and crash separate types?**
 
-Each state needs different data and responds to different events. The menu needs route selection and viewport geometry. A live flight needs physics, weather, and map state. A crash needs a frozen image and time. Separate structures make the fields for each state explicit. The height grid uses a vector because the code reads samples by row and column rather than traversing a list from its head.
+Each state needs different data and responds to different events. The menu needs route selection and viewport geometry. A live flight needs physics, weather, and map state. A crash or completion needs a frozen image and time. Separate structures make the fields for each state explicit.
 
 **14. What is the difference between `Aircraft` and `Airframe`?**
 
-`Aircraft` is a changing snapshot with position, altitude, airspeed, heading, pitch, roll, vertical speed, and throttle. `Airframe` stores the preset parameters such as mass, maximum thrust, wing area, and aerodynamic coefficients. `step-aircraft` combines the two. [Model](source/model.rkt)
+`Aircraft` is a changing snapshot with position, altitude, airspeed, heading, pitch, roll, vertical speed, and throttle. `Airframe` stores the preset parameters such as mass, maximum thrust, wing area, and aerodynamic coefficients. `step-aircraft` combines the two. [Model](../source/model.rkt)
 
 **15. What are the coordinate and unit conventions?**
 
@@ -99,7 +98,7 @@ Each state needs different data and responds to different events. The menu needs
 
 **16. What else is stored in `FlightView`?**
 
-The airframe, viewport width and height, grounded flag, both route endpoints, a map request and map image, cloud state, and windshield state. `with-flight-state` replaces the changing flight values while carrying the other fields forward. [Flight state](source/main.rkt)
+The airframe, viewport width and height, grounded flag, both route endpoints, a map request and map image, cloud state, and windshield state. `with-flight-state` replaces the changing flight values while carrying the other fields forward. [Flight state](../source/main.rkt)
 
 **17. What happens from a menu click to the first flight frame?**
 
@@ -107,11 +106,11 @@ The mouse handler routes a button press to `select-menu-point`. It uses the pane
 
 **18. Trace one W key press.**
 
-`control-flight-scene` routes the key to `control-flight`. In `controls.rkt`, `handle-key` calls `set-throttle`, which adds five percentage points and bounds throttle to 0–100. `with-controls` constructs the updated aircraft. The next physics step uses its new thrust setting. [Controls](source/controls.rkt)
+`control-flight-scene` routes the key to `control-flight`. In `controls.rkt`, `handle-key` calls `set-throttle`, which adds five percentage points and bounds throttle to 0–100. `with-controls` constructs the updated aircraft. The next physics step uses its new thrust setting. [Controls](../source/controls.rkt)
 
 **19. What does the tick handler do during normal flight?**
 
-`tick-simulator` dispatches to `advance-flight-scene`. `advance-flight` selects ground or airborne physics and advances the weather state. After that, the scene either enters the crash state or updates the map. The sandbox also calls `update-terrain!`.
+`tick-simulator` dispatches to `advance-flight-scene`. `advance-flight` selects ground or airborne physics and advances the weather state. After that, the scene enters the crash state, enters the completion state, or calls `update-terrain!` (a no-op) and updates the map.
 
 **20. Why separate input, update, and draw?**
 
@@ -119,15 +118,15 @@ Input records the controls. The tick advances the simulation even when the playe
 
 **21. Where is mutation used, and why?**
 
-Flight and control handlers generally return new structures. The raster downloader has a shared result box so a background worker can publish an image. The sandbox terrain loader uses a mutable tile table and tracks the outstanding request. Those are practical places to carry asynchronous state across ticks.
+Flight and control handlers generally return new structures. The cockpit map downloader has a result box so a background worker can publish an image; `update-flight-map` documents it as modified state. The menu stores plain promises and reads them only after `promise-forced?`. There is no `set!` anywhere.
 
 **22. Which higher-order functions should we be able to explain?**
 
-`map` advances each cloud and `filter` keeps the ones still visible. `foldr` can layer rain trails or droplets onto an image one at a time. Be able to say what the function receives, what each item contributes, and what the final list or accumulator contains.
+`map` advances each cloud or raindrop and `filter` keeps the ones still visible (`cloud-animation-tick`, `windshield-tick`). `foldr` layers clouds or droplets onto an image one at a time (`draw-cloud-layer`, `draw-windshield-and-drop`), and `foldl` composes the menu flybys. `build-list` creates the initial raindrops. Be able to say what the function receives, what each item contributes, and what the final list or accumulator contains.
 
 **23. Give a recursion example and its termination argument.**
 
-`keep-trail` takes the head of a list and recurses on the rest with a smaller remaining count. It stops at the end of the list or when the count reaches zero. By contrast, `new-glass-bead` retries random positions until one lands on visible glass, so the number of attempts varies.
+`simulate` in `test.rkt` steps an aircraft a given number of ticks: it returns the aircraft when `ticks` is 0, otherwise it calls itself with one physics step applied and `(sub1 ticks)`. Termination: `ticks` is a non-negative integer that decreases by one on each call. Most other repetition in the program uses `map`, `filter` and folds instead of hand-written recursion.
 
 **24. Show the design recipe on one function.**
 
@@ -139,7 +138,7 @@ Use `calculate-thrust`. Its signature takes an `Airframe` and a `Throttle` and r
 
 **26. Where would you improve the code style?**
 
-A concrete shared example is that the Web Mercator formula appears in both tile selection and fractional marker placement. One helper could return fractional tile coordinates for both callers. An existing success is `with-controls`, which avoids repeating the aircraft constructor in each setter.
+Honest examples: `launcher-menu.rkt` uses `list-ref` with fixed indexes for the flybys, `mapping.rkt` repeats numbers like `111320` and `85.051128` instead of naming them. The audio functions and `download-map` have no tests because their only job is a side effect. A success we fixed: identifiers and file names now use kebab-case. Another existing success is `with-controls`, which avoids repeating the aircraft constructor in each setter.
 
 ## Flight physics, takeoff, and touchdown
 
@@ -185,11 +184,11 @@ The ground step first computes a candidate using the flight equations. It accept
 
 **37. How is a safe touchdown detected?**
 
-The code checks the physics result after the step. If the aircraft was airborne and the new altitude is at or below zero, vertical speed must lie within `[-5, 0]` m/s to land safely. Both endpoints are included. A reading of exactly −5 m/s on the contact step is safe.
+The code checks the physics result after the step. If the aircraft was airborne and the new altitude is at or below zero, `safe-touchdown?` requires all three: vertical speed in `[-5, 0]` m/s, pitch in `[-10, 15]` degrees, and absolute bank at most 15 degrees. All endpoints are included, and attitudes are first normalized with `signed-angle`. A reading of exactly −5 m/s on the contact step is safe.
 
 **38. Does a 20° bank automatically cause a crash?**
 
-The current touchdown check uses vertical speed. A bank can affect descent through the physics, and a gentle banked touchdown can land. On a safe touchdown the simulation resets altitude, pitch, roll, and vertical speed to zero while retaining horizontal motion.
+Yes: 20° is outside the ±15° bank limit, so touching down with it is unsafe and starts the crash scene, however gentle the descent. On a safe touchdown the simulation resets altitude, pitch, roll, and vertical speed to zero while retaining horizontal motion.
 
 **39. How can the plane take off again after landing?**
 
@@ -207,11 +206,11 @@ It uses a simplified force model with constant air density, illustrative coeffic
 
 **42. How does the route picker turn a click into a geographic position?**
 
-The click has a position in the window. The menu subtracts the route panel’s top-left corner and divides by the panel side length to get fractions across and down the displayed tile. `tile-point` uses those fractions, the tile indices, and zoom to invert Web Mercator. [Map picker](source/map-point-picker.rkt)
+The click has a position in the window. The menu subtracts the route panel’s top-left corner and divides by the panel side length to get fractions across and down the displayed tile. `tile-and-remainder->deg-coord` uses those fractions, the tile indices, and zoom to invert Web Mercator. [Map picker](../source/map-point-picker.rkt)
 
 **43. How does flight position become longitude and latitude?**
 
-`distance->degree-coord` converts the local metre offset and adds it to departure. Main uses 111,320 m per degree on both axes. The sandbox also scales the longitude conversion by the cosine of departure latitude. Both are local approximations. [Mapping](source/mapping.rkt)
+`distance->degree-coord` converts the local metre offset and adds it to departure. Latitude uses 111,320 m per degree; longitude divides by `111320 × cos(departure latitude)`, because meridians get closer together away from the equator. It is a local approximation suited to short routes. [Mapping](../source/mapping.rkt)
 
 **44. What is Web Mercator doing?**
 
@@ -239,11 +238,11 @@ It changes the shared map view. A click in the appropriate panel changes that st
 
 **50. How do the instruments agree with each other?**
 
-`render-cockpit-over` draws them from the same aircraft snapshot. The compass uses heading, and the artificial horizon uses pitch and roll. The instrument layer converts airspeed to knots, altitude to feet, and vertical speed to feet per minute. [Cockpit drawing](source/render.rkt)
+`render-cockpit-over` draws them from the same aircraft snapshot. The compass uses heading, and the artificial horizon uses pitch and roll. The instrument layer converts airspeed to knots, altitude to feet, and vertical speed to feet per minute. [Cockpit drawing](../source/render.rkt)
 
 **51. What is the order of the image layers?**
 
-The sky and clouds form the background. The sandbox draws terrain over it. Rain streaks go over the outdoor image, followed by glass droplets, trails, and wipers. The frame, instruments, and map sit over the completed windshield. The whole cockpit is scaled and centred in the viewport.
+The sky and clouds form the background (`render-terrain` passes it through unchanged). Rain streaks go over the outdoor image, followed by glass droplets, trails, and wipers. The frame, instruments, and map sit over the completed windshield. The whole cockpit is scaled and centred in the viewport.
 
 **52. How are clouds animated?**
 
@@ -251,9 +250,11 @@ The cloud state holds cloud instances and a waiting time. Each active tick advan
 
 **53. What does pressing V really change?**
 
-It toggles the wiper switch in `Windshield`. Later ticks move the blades and remove droplets or trail points crossed by their sweep. Switching off lets the blades complete their sweep and park. Aircraft throttle and flight controls are unaffected. [Windshield](source/windshield-rain.rkt)
+It toggles the wiper switch in `Windshield`. Later ticks move the blades and remove the droplets they touch (`wipe-drops`). Switching off lets the blades complete their sweep and park. Aircraft throttle and flight controls are unaffected. [Windshield](../source/windshield-rain.rkt)
 
-## Sandbox terrain and the renderer
+## Sandbox terrain and the renderer (not in the submission)
+
+Background only, in case the TA asks how the project evolved. These answers describe the experimental checkout and were not re-checked on 9 December.
 
 **54. What data actually reaches the windshield?**
 
@@ -261,11 +262,11 @@ The current sandbox uses Mapzen Terrarium elevation PNGs. Each image yields a he
 
 **55. How is a height encoded in a Terrarium PNG?**
 
-The height in metres is `256 × red + green + blue/256 − 32768`. RGB `(128, 100, 128)` decodes to 100.5 m. The decoder expects a 256 × 256 image and samples a 17 × 17 grid for the current mesh resolution. [Terrain data](source/terrain-data.rkt)
+The height in metres is `256 × red + green + blue/256 − 32768`. RGB `(128, 100, 128)` decodes to 100.5 m. The decoder expects a 256 × 256 image and samples a 17 × 17 grid for the current mesh resolution. [Terrain data](../source/terrain-data.rkt)
 
 **56. How does the loader choose and manage tiles?**
 
-It requests the departure tile and a square around the aircraft at zoom 12. The current radius of four gives up to 81 nearby tiles. One elevation request runs at a time, failed requests get a retry deadline, and update calls drop entries outside the requested set. Decoded tiles are kept in memory for the current scene. [Tile selection](source/terrain.rkt)
+It requests the departure tile and a square around the aircraft at zoom 12. The current radius of four gives up to 81 nearby tiles. One elevation request runs at a time, failed requests get a retry deadline, and update calls drop entries outside the requested set. Decoded tiles are kept in memory for the current scene. [Tile selection](../source/terrain.rkt)
 
 **57. How do elevation samples become triangles?**
 
@@ -281,7 +282,7 @@ The sandbox interpolates the departure height from the mesh and saves it as the 
 
 **60. How does a 3D point become a 2D pixel?**
 
-The engine translates relative to the eye and applies heading, pitch, and roll. It clips geometry against the 3 m near plane, then divides horizontal and vertical displacement by forward depth. With a 300 px focal length and centre at `(480, 140)`, a point 10 m right and 100 m ahead at eye height appears at `(510, 140)`. [Render engine](source/render-engine.rkt)
+The engine translates relative to the eye and applies heading, pitch, and roll. It clips geometry against the 3 m near plane, then divides horizontal and vertical displacement by forward depth. With a 300 px focal length and centre at `(480, 140)`, a point 10 m right and 100 m ahead at eye height appears at `(510, 140)`. [Render engine](../source/render-engine.rkt)
 
 **61. Why clip before projecting?**
 
@@ -303,7 +304,7 @@ The elevation mesh supplies scenery. The landing and crash checks use simulation
 
 **65. How do you run the tests, and how should you report the result?**
 
-Use `raco test source/test.rkt` from the project root in a desktop session. In the sandbox you can include `source/terrain-data.rkt source/terrain.rkt source/render-engine.rkt` to load those modules in the same run. Report the test output, including failures, for the exact checkout you are demonstrating. A successful shell exit does not by itself prove every check passed. [Test suite](source/test.rkt)
+Use `raco test source/test.rkt` from the project root in a desktop session; it reports "All 577 tests passed!". Report the test output, including failures, for the exact checkout you are demonstrating. A successful shell exit does not by itself prove every check passed. [Test suite](../source/test.rkt)
 
 **66. Why use `check-expect`, `check-within`, and `check-random`?**
 
@@ -321,19 +322,19 @@ Use throttle at its bounds, heading wrapping near 0° and 360°, zero speed in t
 
 The tests insert a locally generated 256 × 256 tile and known route points. They can examine click conversion, marker placement, view movement, zoom, and the resulting image without requiring a live server response. A demo with current network access checks the separate download path.
 
-**70. How do the sandbox touchdown tests reflect the rule?**
+**70. How do the touchdown tests reflect the rule?**
 
-They check the inclusive −5 and 0 m/s boundaries and reject values outside them. They also check that a gentle banked approach lands and levels the aircraft, that it stays on a ground roll, and that it can take off again. The hard-landing fixture is chosen so descent still exceeds 5 m/s after the physics update.
+Be ready to show them in `test.rkt` (around lines 1245–1325): `safe-touchdown?` is checked across vertical-speed, pitch and bank values, and `completed-landing?` is checked for a near landing (completes), a far landing, staying in the air, staying parked, a hard touchdown and a banked touchdown (none complete).
 
-**71. What failed on main, and what would you say if asked?**
+**71. Does any test fail?**
 
-Two current touchdown expectations fail. One starts the step at −5 m/s but the rule checks the velocity after physics. The other expects a 20° bank alone to cause a crash, which the current landing rule does not do. The sandbox tests were adjusted to exercise what the implementation actually checks.
+No. On 9 December all 577 checks in `test.rkt` passed, plus the 11 local examples in `windshield-rain.rkt` and 8 in `map-point-picker.rkt`. An earlier version had two failing touchdown expectations; be ready to say how the team resolved them.
 
-**72. What failed in the sandbox?**
+**72. Is there a known numerical problem?**
 
-The cruise-level check across aircraft reports an `Airspeed` signature violation because the calculation encounters `+nan.0`. The last run reported 321 of 322 checks passing. To investigate, run the cruise scenario per airframe and find the first tick and intermediate quantity that becomes non-finite. The touchdown and renderer checks passed in that run.
+The experimental test plane (key 9) uses extreme parameters and has a documented numerical-instability issue; the user guide recommends the other eight aircraft.
 
-**73. What did you verify about parallel rendering?**
+**73. (Sandbox) What did you verify about parallel rendering?**
 
 The test suite compares serial and parallel lists of projected pieces for a small fixed scene, including faces at equal depth, and repeats the parallel run. It checks output and order. A frame-rate claim would need separate measurement with representative terrain and camera angles.
 
@@ -345,14 +346,14 @@ Start with the default route, use the instruments, and show takeoff and a contro
 
 Check the reference departure and the coordinate order. Then compare the tile address and pixel remainder for the same longitude, latitude, and zoom. A known click position and a fixture tile make projection errors easier to separate from panel-layout errors.
 
-**76. Where would you look if the map worked but no terrain appeared in the sandbox?**
+**76. (Sandbox) Where would you look if the map worked but no terrain appeared?**
 
 Check whether the departure elevation tile loaded and whether `departure-height` has a numeric result. The raster map and elevation downloads are separate. Once the camera has an elevation reference, check how many nearby meshes have loaded and whether camera clipping hides them.
 
 **77. What would you improve if you had one more week?**
 
-A proposal-aligned next feature is arrival detection. Use the stored arrival point and define what counts as success, such as landing within a geographic radius. Add boundary tests for distance, flight state, and a return to the menu. For the sandbox, conservative tile visibility checks would reduce rendering work without changing the ground physics.
+Proposal-aligned next features: draw the destination and a distance-to-go readout on the cockpit map, and add terrain collision or stall/terrain audio warnings. On the code side: named constants for the mapping numbers and replacing the fixed `list-ref` indexes.
 
 **78. What sources and AI assistance should you be ready to explain?**
 
-Credit OpenStreetMap for raster map data and Mapzen/AWS for sandbox elevation. The guide asks for the AI tool, how it was used, and the tasks it helped with in the submitted README. The current READMEs record different uses of OpenAI Codex. Reconcile the submitted disclosure with what the team actually used, including any documentation, assets, or implementation help. Each member should be able to explain and verify the work. [Project guide, AI policy](docs/Project%20guide.pdf#page=10)
+Credit OpenStreetMap for raster map data (and Mapzen/AWS for the sandbox elevation, if asked). The submitted README declares each member's tools: Lorenzo used ChatGPT and Codex, Edoardo used Claude and ChatGPT, and Leonida used ChatGPT. Each of you should be able to say what you used it for and explain the resulting code without it. [Project guide, AI policy](Project%20guide.pdf#page=10)

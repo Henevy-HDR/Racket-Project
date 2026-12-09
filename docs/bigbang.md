@@ -1,7 +1,6 @@
 # Big Bang: the simulator event loop
 
-Racket Fly Simulator; PF1 developer reference  
-Scope: standard (non-3D) branch, based on `Racket-Project-main-design-recipe.zip`.
+Racket Fly Simulator; PF1 developer reference
 
 ## 1. What `big-bang` does
 
@@ -73,11 +72,11 @@ The following is the actual main event-loop declaration. The anonymous key and m
 (if (menu? FINAL-WORLD) #false (flight-scene-aircraft FINAL-WORLD))
 ```
 
-Normal keyboard-driven exit occurs from the menu, so the normal result of that expression is `#false`. Running `launcher.rkt` starts the application; importing a module containing this top-level declaration would also evaluate it. The ordinary test suite therefore tests supporting functions rather than importing the live launcher and opening a window.
+Normal keyboard-driven exit occurs from the menu, so the normal result of that expression is `#false`. Running `launcher.rkt` starts the application; importing a module containing this top-level declaration would also evaluate it. That is why the named handlers (`choose-flight`, `back-to-menu`, `resize-simulator`, `tick-simulator`, `draw-simulator`) live in `simulator.rkt`: the test suite imports and checks them without importing the live launcher and opening a window.
 
 ## 3. One world, four possible states
 
-Two mixed types describe the world. `launcher.rkt` defines the outer type and `main.rkt` defines the inner type:
+Two mixed types describe the world. `simulator.rkt` defines the outer type and `main.rkt` defines the inner type:
 
 ```racket
 (define-type SimulatorWorld (mixed Menu FlightScene))
@@ -137,7 +136,7 @@ Each ending scene stores the aircraft at touchdown, a captured cockpit image, th
 
 ## 4. Event dispatch and the fixed timestep
 
-The shared tick and draw dispatchers are deliberately small:
+The shared tick and draw dispatchers, defined in `simulator.rkt`, are deliberately small:
 
 ```racket
 (: tick-simulator (SimulatorWorld -> SimulatorWorld))
@@ -221,7 +220,7 @@ On the ground, `step-ground-aircraft` uses the same physics engine. It permits t
 
 ### 7.2 Ground contact and route completion
 
-The standard branch models ground as altitude zero. On a transition from airborne flight to altitude at or below zero, `safe-touchdown?` checks the following values (attitudes are converted to signed angles):
+The simulator models ground as altitude zero. On a transition from airborne flight to altitude at or below zero, `safe-touchdown?` checks the following values (attitudes are converted to signed angles):
 
 - Vertical speed from −5 to 0 m/s, inclusive.
 - Pitch from −10 to +15 degrees, inclusive.
@@ -235,13 +234,13 @@ A safe landing becomes `Completion` only when the previous flight was airborne, 
 
 The tick also advances the windshield animation; clouds advance only while airborne. The resulting `FlightView` retains the route, viewport and request state through `with-flight-state`.
 
-On ordinary flight ticks, `advance-flight-scene` calls `update-terrain!`, followed by `update-flight-map`. In the main branch, the terrain function is intentionally a no-op: no 3D terrain or elevation data is used for collision or drawing. The experimental branch can supply another implementation through the same interface.
+On ordinary flight ticks, `advance-flight-scene` calls `update-terrain!`, followed by `update-flight-map`. The terrain function is intentionally a no-op: no 3D terrain or elevation data is used for collision or drawing. It keeps the interface of the 3D scenery explored during development.
 
 ## 8. Asynchronous map downloads
 
 Fetching a tile directly inside the event handler would make keyboard input, drawing and physics wait for network I/O. To avoid that, the menu and cockpit start background work with `delay/thread` from `racket/promise`.
 
-The core pattern, simplified from both request implementations, is:
+The cockpit's pattern is:
 
 ```racket
 (local [(define image (box #false))]
@@ -249,13 +248,13 @@ The core pattern, simplified from both request implementations, is:
     (set-box! image (deg-coordinates->tile position departure zoom))))
 ```
 
-The real code stores **both** the promise and the box in a request structure. The cockpit also stores the tile URL as its key. A box is a mutable container: the background computation fills it once it obtains an image. The event loop does not use `force` to retrieve the promise, so it does not deliberately wait for network completion or re-raise a stored download exception. A missing result is represented by `#false`; a blank/placeholder tile is drawn instead. An image of width 1 or less is treated as invalid by the rendering logic.
+The cockpit stores the promise, the box and the tile URL (its key) in a `TileRequest`. A box is a mutable container: the background computation fills it once it obtains an image, and the event loop only reads it with `unbox`, so it never waits for the network. A missing result is represented by `#false`; a placeholder is drawn instead. An image of width 1 or less is treated as invalid by the rendering logic.
 
-The menu keeps one request for each map panel. `advance-menu` increments the animation tick and calls `ensure-download` on both panels. If a request is absent, the function starts one; otherwise it reuses the existing request. `menu-map-tile` checks `promise-forced?` before reading the box. `browse-menu-map` invalidates the affected request when a pan or zoom changes its tile; it defers that change while the affected panel has an unfinished request. Switching panels does not require a download to complete.
+The menu is simpler: it stores one promise per map panel, and the promise's own value is the tile. `download-map` wraps the download in `with-handlers`, so a failure yields `#false` instead of an exception. `advance-menu` increments the animation tick and calls `ensure-download` on both panels. If a request is absent, the function starts one; otherwise it reuses the existing request. `menu-map-tile` calls `force` only after `promise-forced?` reports that the promise has finished, so it never blocks. `browse-menu-map` invalidates the affected request when a pan or zoom changes its tile; it defers that change while the affected panel has an unfinished request. Switching panels does not require a download to complete.
 
 The cockpit has a single active `TileRequest`. `update-flight-map` computes a tile URL from the current geographical position and altitude-dependent zoom. It starts a request if none exists, or replaces a finished request when the URL changes. It reads the result box only for the matching URL and redraws the aircraft marker at the latest position, even if the underlying tile was loaded earlier.
 
-This is a limited producer/consumer arrangement: the worker produces a tile, and the event loop consumes the published result. The aircraft and menu are still updated by returning new structures. The result box is the deliberate exception to the otherwise largely functional state flow.
+This is a limited producer/consumer arrangement: the worker produces a tile, and the event loop consumes the published result. The aircraft and menu are still updated by returning new structures. The cockpit's result box is the deliberate exception to the otherwise largely functional state flow.
 
 Limitations: there is no explicit timeout, same-key automatic retry, or cancellation of old requests when leaving a scene. A slow request can delay pan/zoom on its panel. `delay/thread` avoids synchronous waiting on downloads but does not guarantee perfect scheduling or eliminate CPU and memory contention. The background operation can also return a placeholder instead of raising an exception, depending on the image library's failure behavior.
 
@@ -272,14 +271,14 @@ draw-simulator -> draw-flight-scene -> draw-flight
   -> render-windshield
        -> choose clear/cloudy sky
        -> overlay cloud layer
-       -> render-terrain (identity in main branch)
-       -> draw-air-streaks and overlay windshield water
+       -> render-terrain (identity: no 3D scenery)
+       -> draw-rain-streaks and overlay draw-windshield-and-drop
   -> render-cockpit-over-to-fit
        -> render-cockpit-over
             -> render instruments from the same Aircraft snapshot
             -> compose-cockpit-over
        -> scale and center the cockpit
-  -> render-scenery-credit (identity in main branch)
+  -> render-scenery-credit (identity: terrain is never ready)
 ```
 
 The instruments use the same aircraft snapshot, avoiding a display that combines values from different physics steps. The physics uses SI units; `render.rkt` converts altitude to feet, airspeed to knots and vertical speed to feet/minute. The cockpit is scaled by `min(viewport-width / cockpit-width, viewport-height / cockpit-height)` to preserve aspect ratio, then centered on a viewport-sized background.
@@ -310,7 +309,8 @@ There is no user-written infinite recursion controlling the application. The lib
 
 | File | Main functions to examine |
 | --- | --- |
-| `launcher.rkt` | `choose-flight`, `back-to-menu`, `resize-simulator`, `tick-simulator`, `draw-simulator`, `FINAL-WORLD` |
+| `launcher.rkt` | `FINAL-WORLD` (the `big-bang` declaration) |
+| `simulator.rkt` | `SimulatorWorld`, `choose-flight`, `back-to-menu`, `resize-simulator`, `tick-simulator`, `draw-simulator` |
 | `launcher-menu.rkt` | `advance-menu`, `render-menu`, `browse-menu-map`, `select-menu-point`, `download-map`, `menu-map-tile` |
 | `main.rkt` | `initial-route-flight-view`, `advance-flight`, `advance-flight-scene`, `control-flight`, `update-flight-map`, `draw-flight`, `completed-landing?` |
 | `model.rkt` | `Position`, `DegreeCoordinate`, `Aircraft`, `Airframe`, their examples and configurations |
@@ -320,7 +320,7 @@ There is no user-written infinite recursion controlling the application. The lib
 | `render.rkt`, `cockpit-instruments.rkt` | Windshield composition, instruments and viewport scaling |
 | `cloud-animations.rkt`, `windshield-rain.rkt` | Tick-driven weather and windshield effects |
 | `crash.rkt`, `completion.rkt` | Wall-clock-driven final scenes |
-| `terrain.rkt` | Standard-branch compatibility interface (no 3D scenery) |
+| `terrain.rkt` | Placeholder interface (no 3D scenery) |
 | `test.rkt` | Executable examples and regression tests |
 
 ## 13. Discussion summary

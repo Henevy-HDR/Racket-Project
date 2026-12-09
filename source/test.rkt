@@ -1642,3 +1642,157 @@
 
 (check-expect (paint-flames 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 (check-expect (first (flame-shape 10 20 1/2)) (make-posn 0 20))
+
+;; TOP-LEVEL FUNCTIONS THAT PREVIOUSLY HAD NO TESTS
+;; Every case runs offline: menus and cockpit requests use already-loaded test tiles,
+;; so no network download or audio playback is started.
+
+(require "simulator.rkt")
+(require (only-in "map-point-picker.rkt" INITIAL-PICK-POINTS))
+(require/expose "render.rkt" (render-cockpit-over))
+(require/expose "crash.rkt" (fireball draw-game-over draw-impact))
+(require/expose "completion.rkt" (draw-rocket draw-spark))
+(require/expose "main.rkt" (update-flight-map flight-view-map-request flight-view-map-image
+                            flight-view-width flight-view-airframe))
+(require/expose "launcher-menu.rkt" (menu-map-tile pick-points-center pick-points-zoom dim-color))
+
+;; Not tested on purpose (side effects only):
+;; - play-crash-sound and play-completion-sound start audio playback and only
+;;   report whether it started.
+;; - download-map starts a real OpenStreetMap request in a background thread.
+
+;; Rendering (render.rkt)
+
+(define TEST-BACKGROUND (rectangle 960 540 "solid" "lightblue"))
+;; The instruments are composed over the background, which keeps its size.
+(check-expect (image-width (render-cockpit-over AIRCRAFT-LEVEL map-area TEST-BACKGROUND)) 960)
+(check-expect (image-height (render-cockpit-over AIRCRAFT-LEVEL map-area TEST-BACKGROUND)) 540)
+;; Fitting fills the whole viewport, whatever its aspect ratio.
+(check-expect (image-width (render-cockpit-over-to-fit AIRCRAFT-LEVEL 1920 1080 map-area
+                                                       TEST-BACKGROUND)) 1920)
+(check-expect (image-height (render-cockpit-over-to-fit AIRCRAFT-LEVEL 1280 1024 map-area
+                                                        TEST-BACKGROUND)) 1024)
+;; The windshield has the cockpit's design size, dry or raining.
+(check-expect (image-width (render-windshield AIRCRAFT-LEVEL MAP-ORIGIN start-cloud-world
+                                              dry-windshield)) 960)
+(check-expect (image-height (render-windshield AIRCRAFT-LEVEL MAP-ORIGIN start-cloud-world
+                                               start-windshield)) 540)
+;; A failed download (a 1-pixel image) shows the placeholder; a real tile is scaled to it.
+(check-expect (render-map (square 1 "solid" "white")) map-area)
+(check-expect (image-width (render-map ROUTE-TEST-TILE)) (image-width map-area))
+(check-expect (image-height (render-map ROUTE-TEST-TILE)) (image-height map-area))
+
+;; Crash and completion drawing (crash.rkt, completion.rkt)
+
+(define TEST-BLACK (rectangle 320 180 "solid" "black"))
+(check-expect (image-width (draw-impact RECIPE-COCKPIT 10 1 TEST-BLACK)) 320)
+(check-expect (image-height (draw-impact RECIPE-COCKPIT 100 1 TEST-BLACK)) 180)
+(check-expect (image-width (draw-game-over 130 1 TEST-BLACK)) 320)
+(check-expect (image-height (draw-game-over GAME-OVER-TICK 1 TEST-BLACK)) 180)
+;; A fireball starts at 30% of its maximum radius and grows to the full radius.
+(check-expect (image-width (fireball 50 0)) 30)
+(check-expect (image-width (fireball 50 1)) 100)
+(check-expect (image-width (draw-rocket 160 90 -10 1 (make-color 255 0 0) TEST-BLACK)) 320)
+(check-expect (image-height (draw-rocket 160 90 -10 1 (make-color 255 0 0) TEST-BLACK)) 180)
+(check-expect (image-width (draw-spark 0 160 90 1/2 40 1 0 (make-color 255 200 0) TEST-BLACK)) 320)
+(check-expect (image-height (draw-spark 3 160 90 1 40 2 1 (make-color 255 200 0) TEST-BLACK)) 180)
+
+;; Cockpit map requests (main.rkt)
+
+;; The parked aircraft's tile is already in the request's box, under the matching key.
+(define MAP-READY-VIEW
+  (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #true ROUTE-TEST-COCKPIT-TILE map-area
+                    ROUTE-TEST-DEPARTURE ROUTE-TEST-ARRIVAL start-cloud-world dry-windshield))
+(define MAP-UPDATED-VIEW (update-flight-map MAP-READY-VIEW))
+;; The finished request is reused, so no new download starts.
+(check-expect (eq? (flight-view-map-request MAP-UPDATED-VIEW) ROUTE-TEST-COCKPIT-TILE) #true)
+;; The loaded tile, with the aircraft marker, replaces the placeholder at the same size.
+(check-expect (equal? (flight-view-map-image MAP-UPDATED-VIEW) map-area) #false)
+(check-expect (image-width (flight-view-map-image MAP-UPDATED-VIEW)) (image-width map-area))
+;; Everything else in the flight is unchanged.
+(check-expect (flight-view-aircraft MAP-UPDATED-VIEW) INITIAL-CONDITION)
+
+;; While the tile is still loading (empty box), the placeholder stays.
+(define MAP-LOADING-REQUEST
+  (make-tile-request (position->tile-url INITIAL-POSITION ROUTE-TEST-DEPARTURE
+                                         ROUTE-TEST-COCKPIT-ZOOM)
+                     (delay #false) (box #false)))
+(define MAP-LOADING-VIEW
+  (make-flight-view INITIAL-CONDITION CESSNA-172 960 540 #true MAP-LOADING-REQUEST map-area
+                    ROUTE-TEST-DEPARTURE ROUTE-TEST-ARRIVAL start-cloud-world dry-windshield))
+(check-expect (flight-view-map-image (update-flight-map MAP-LOADING-VIEW)) map-area)
+(check-expect (eq? (flight-view-map-request (update-flight-map MAP-LOADING-VIEW))
+                   MAP-LOADING-REQUEST)
+              #true)
+
+;; Launcher menu (launcher-menu.rkt)
+
+;; advance-menu moves the animation on and keeps both existing downloads.
+(check-expect (menu-tick (advance-menu ROUTE-TEST-MENU)) (add1 (menu-tick ROUTE-TEST-MENU)))
+(check-expect (eq? (menu-departure-download (advance-menu ROUTE-TEST-MENU))
+                   (menu-departure-download ROUTE-TEST-MENU))
+              #true)
+(check-expect (eq? (menu-arrival-download (advance-menu ROUTE-TEST-MENU))
+                   (menu-arrival-download ROUTE-TEST-MENU))
+              #true)
+
+(: menu-with-downloads (Menu (mixed Boolean (predicate promise?)) -> Menu))
+;; Replaces both downloads of a test menu with the given value.
+(define (menu-with-downloads menu download)
+  (make-menu (menu-tick menu) (menu-width menu) (menu-height menu)
+             (menu-size menu) (menu-foreground menu) (menu-points menu)
+             download download))
+
+;; menu-map-tile returns only finished, valid tiles.
+(check-expect (menu-map-tile ROUTE-TEST-MENU #true) ROUTE-TEST-TILE)
+(check-expect (menu-map-tile ROUTE-TEST-MENU #false) ROUTE-TEST-TILE)
+(check-expect (menu-map-tile INITIAL-MENU #true) #false)
+(check-expect (menu-map-tile (menu-with-downloads ROUTE-TEST-MENU (delay ROUTE-TEST-TILE)) #true)
+              #false)
+(check-expect (menu-map-tile (menu-with-downloads ROUTE-TEST-MENU
+                                                  (delay/strict (square 1 "solid" "white")))
+                             #false)
+              #false)
+(check-expect (menu-map-tile (menu-with-downloads ROUTE-TEST-MENU (delay/strict #false)) #true)
+              #false)
+
+;; Panel accessors and the flyby dimming.
+(check-expect (pick-points-center INITIAL-PICK-POINTS #true) MAP-ORIGIN)
+(check-expect (pick-points-center INITIAL-PICK-POINTS #false) MAP-ORIGIN)
+(check-expect (pick-points-zoom INITIAL-PICK-POINTS #true) 12)
+(check-expect (pick-points-zoom ROUTE-TEST-POINTS #false) 12)
+(check-expect (dim-color (make-color 200 101 50 255)) (make-color 100 50 25 255))
+(check-expect (dim-color (make-color 0 0 0 0)) (make-color 0 0 0 0))
+
+;; Simulator event handlers (simulator.rkt)
+
+;; A number key starts that aircraft, parked, on the menu's route and viewport.
+(define FLIGHT-FROM-MENU (choose-flight ROUTE-TEST-SELECTED "4"))
+(check-expect (flight-view? FLIGHT-FROM-MENU) #true)
+(check-expect (flight-view-airframe FLIGHT-FROM-MENU) CESSNA-172)
+(check-expect (flight-view-aircraft FLIGHT-FROM-MENU) INITIAL-CONDITION)
+(check-expect (flight-view-width FLIGHT-FROM-MENU) 1920)
+;; Any other key goes to the map browser; an unused key leaves the menu as it is.
+(check-expect (eq? (choose-flight ROUTE-TEST-MENU "q") ROUTE-TEST-MENU) #true)
+(check-expect (menu? (choose-flight ROUTE-TEST-MENU "0")) #true)
+
+;; Escape from a flight scene gives a fresh menu of the same size.
+(check-expect (menu? (back-to-menu CRASH-EXAMPLE)) #true)
+(check-expect (menu-width (back-to-menu CRASH-EXAMPLE)) 320)
+(check-expect (menu-height (back-to-menu RECIPE-COMPLETION)) 180)
+(check-expect (menu-tick (back-to-menu CRASH-EXAMPLE)) 0)
+
+;; Resizing changes menus and live flights; frozen scenes keep their image.
+(check-expect (menu-width (resize-simulator ROUTE-TEST-MENU 1280 720)) 1280)
+(check-expect (flight-view-width (resize-simulator FLIGHT-FROM-MENU 1280 720)) 1280)
+(check-expect (resize-simulator CRASH-EXAMPLE 1280 720) CRASH-EXAMPLE)
+
+;; Ticks advance the menu animation or the end-scene animation.
+(check-expect (menu-tick (tick-simulator ROUTE-TEST-MENU)) (add1 (menu-tick ROUTE-TEST-MENU)))
+;; CRASH-EXAMPLE started at 1000 ms, long before now, so its animation is finished.
+(check-expect (crash-tick (tick-simulator CRASH-EXAMPLE)) GAME-OVER-TICK)
+
+;; Drawing dispatches to the menu, a live cockpit or an end scene.
+(check-expect (image-width (draw-simulator ROUTE-TEST-MENU)) 1920)
+(check-expect (image-height (draw-simulator FLIGHT-FROM-MENU)) 1080)
+(check-expect (image-width (draw-simulator CRASH-EXAMPLE)) 320)

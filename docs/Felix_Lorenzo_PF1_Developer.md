@@ -12,9 +12,9 @@ A single fullscreen `big-bang` loop starts with a `Menu`. Selecting an aircraft 
 
 ## 2. Application logic
 
-### `launcher.rkt`
+### `launcher.rkt` and `simulator.rkt`
 
-The entry point. `tick-simulator` and `draw-simulator` dispatch events to the appropriate scene. Mouse clicks call `select-menu-point` in `launcher-menu.rkt`. Number keys invoke `choose-flight`, which uses `airframe-for-key` and `initial-route-flight-view` to select an aircraft and start the flight.
+`launcher.rkt` is the entry point and only declares `big-bang`; its handlers live in `simulator.rkt` so they can be tested. `tick-simulator` and `draw-simulator` dispatch events to the appropriate scene. Mouse clicks call `select-menu-point` in `launcher-menu.rkt`. Number keys invoke `choose-flight`, which uses `airframe-for-key` and `initial-route-flight-view` to select an aircraft and start the flight.
 
 ### `launcher-menu.rkt`
 
@@ -30,7 +30,7 @@ Defines shared data types. `Aircraft` holds changing flight state, including pos
 
 ### `physics.rkt`
 
-`step-aircraft` calculates thrust, drag, lift and gravity, then uses the resulting accelerations to update velocity, altitude, heading and position. `step-ground-aircraft` constrains the aircraft to ground level until it gains altitude with the nose raised. The main branch assumes flat ground.
+`step-aircraft` calculates thrust, drag, lift and gravity, then uses the resulting accelerations to update velocity, altitude, heading and position. `step-ground-aircraft` constrains the aircraft to ground level until it gains altitude with the nose raised. The simulator assumes flat ground.
 
 ### `controls.rkt`
 
@@ -58,7 +58,7 @@ Combines sky, clouds, rain streaks and windshield effects through `render-windsh
 
 ### `cockpit-instruments.rkt`
 
-Defines cockpit artwork and functions drawing instruments from current flight values. `render-yoke` rotates the wheel; `render-throttle` positions its handle. `render-compass`, `render-altimeter`, `render-airspeed` and `render-vspeed` update readings; `render-horizon` displays pitch and roll. `compose-cockpit-over` positions instrument images, cockpit frame and supplied map. `COCKPIT-PREVIEW` demonstrates the layout. Rendering does not modify aircraft state.
+Defines cockpit artwork and functions drawing instruments from current flight values. `render-yoke` rotates the wheel; `render-throttle` positions its handle. `render-compass`, `render-altimeter`, `render-airspeed` and `render-vspeed` update readings; `render-horizon` displays pitch and roll. `compose-cockpit-over` positions instrument images, cockpit frame and supplied map. Rendering does not modify aircraft state.
 
 ### `cloud-animations.rkt`
 

@@ -53,7 +53,8 @@ The simulation uses a flat ground plane at altitude zero. A safe touchdown requi
 
 | Source module | Responsibility |
 | --- | --- |
-| `launcher.rkt` | Entry point, fullscreen `big-bang`, event dispatch and world transitions |
+| `launcher.rkt` | Entry point: the fullscreen `big-bang` declaration |
+| `simulator.rkt` | `SimulatorWorld` type and the tick, draw, resize and menu-key handlers |
 | `launcher-menu.rkt` | Aircraft selection, independent route maps and menu animation |
 | `model.rkt` | Aircraft, airframe and geographic data definitions |
 | `physics.rkt` | Aerodynamic forces, numerical integration and ground/airborne motion |
@@ -75,7 +76,7 @@ The original mapping and point-picker implementations by Edoardo Fiorini were re
 
 Menu map downloads were revised to follow the cockpit's asynchronous request pattern: each panel's tile is fetched in a background promise, so the menu never blocks. A failed menu download is caught and yields `#false`, which leaves that panel empty. The project also received a design-recipe review: missing top-level function signatures, purpose statements, representative data examples, documentation of state changes and termination arguments, and additional regression tests were added while preserving existing function bodies.
 
-Final clean-up: identifiers and file names were converted to Racket's kebab-case convention (for example `add_marker_to_map` → `add-marker-to-map`, `map_point_picker.rkt` → `map-point-picker.rkt`), a misplaced signature in `mapping.rkt` was moved next to its function, and leftover debug output was removed from `test.rkt`.
+Final clean-up: identifiers and file names were converted to Racket's kebab-case convention (for example `add_marker_to_map` → `add-marker-to-map`, `map_point_picker.rkt` → `map-point-picker.rkt`), a misplaced signature in `mapping.rkt` was moved next to its function, and leftover debug output was removed from `test.rkt`. The `big-bang` handlers moved from `launcher.rkt` into `simulator.rkt` so they can be tested without opening the window, and tests were added for every top-level function that had none, except the audio functions and `download-map`, whose only job is a side effect (sound or a network request).
 
 ## Changes from the proposal and limitations
 
@@ -94,7 +95,7 @@ The flight model assumes constant air density and simplified aerodynamic coeffic
 
 ### Testing and Validation
 
-The final implementation successfully compiles under DrRacket 9.3 using Advanced Student Language (ASL) and Sludges. All 519 automated tests in `source/test.rkt` pass (`raco test source/test.rkt`).
+The final implementation successfully compiles under DrRacket 9.3 using Advanced Student Language (ASL) and Sludges. All 577 automated tests in `source/test.rkt` pass (`raco test source/test.rkt`).
 
 The test suite covers aircraft physics, flight controls, navigation, geographical calculations, cockpit instruments, weather effects, animations, world-state transitions and asynchronous map downloads. 
 
@@ -123,9 +124,9 @@ In accordance with the Programming Fundamentals 1 project guidelines, we declare
 
 **Tools used:** OpenAI ChatGPT and OpenAI Codex.
 
-- Learning and understanding advanced Racket concepts, particularly asynchronous programming, promises, threads and mutable boxes.
+- Learning and understanding advanced Racket concepts, regarding asynchronous programming, promises, threads and mutable boxes.
 - Understanding Git, version control, branching, merging and collaborative development to resolve git problems. 
-- Reviewing mathematical models, debugging code and understanding implementation errors.
+- Reviewing Euler and fluid dynamics mathematical models, debugging code and understanding implementation errors.
 - Improving technical documentation.
 - Generating aircraft silhouettes and removing the background from the project logo.
 

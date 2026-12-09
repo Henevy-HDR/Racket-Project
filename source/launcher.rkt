@@ -9,51 +9,12 @@
 
 (require sludges)
 (require 2htdp/universe)
-(require 2htdp/image)
-(require "model.rkt")
 (require "main.rkt")
 (require "launcher-menu.rkt")
-(require "map-point-picker.rkt")
-
-;; A SimulatorWorld is one of:
-;; - Menu, while the player chooses a route and aircraft
-;; - FlightScene, once the flight or crash sequence is running
-;; The handlers use menu? to dispatch within one fullscreen window.
-(define-type SimulatorWorld (mixed Menu FlightScene))
-
-(: choose-flight (Menu KeyEvent -> SimulatorWorld))
-;; Starts the chosen flight at the menu's viewport size when a listed key is pressed.
-;; Other keys go to the map browser, which handles panning and zooming.
-(define (choose-flight menu key)
-  (local [(define chosen (airframe-for-key key))]
-    (if (airframe? chosen)
-        (local [(define points (menu-points menu))]
-          (initial-route-flight-view chosen (menu-width menu) (menu-height menu)
-                                     (pick-points-takeoff points) (pick-points-landing points)))
-        (browse-menu-map menu key))))
-
-(: back-to-menu (FlightScene -> Menu))
-;; Leaves the flight for a new launcher menu that fills the same window.
-(define (back-to-menu scene)
-  (local [(define frame (draw-flight-scene scene))]
-    (resize-menu INITIAL-MENU (image-width frame) (image-height frame))))
-
-(: resize-simulator (SimulatorWorld Integer Integer -> SimulatorWorld))
-;; Sets the initial viewport. A crash scene already has its frozen cockpit image.
-(define (resize-simulator world width height)
-  (cond [(menu? world) (resize-menu world width height)]
-        [(flight-view? world) (resize-flight world width height)]
-        [else world]))
-
-(: tick-simulator (SimulatorWorld -> SimulatorWorld))
-;; Advances the menu, the flight physics, or the crash animation.
-(define (tick-simulator world)
-  (if (menu? world) (advance-menu world) (advance-flight-scene world)))
-
-(: draw-simulator (SimulatorWorld -> Image))
-;; Draws the menu, live cockpit, or crash sequence for the current world.
-(define (draw-simulator world)
-  (if (menu? world) (render-menu world) (draw-flight-scene world)))
+;; The SimulatorWorld type and the tick, draw, resize and menu-key handlers
+;; live in simulator.rkt so that test.rkt can check them without opening
+;; this fullscreen window.
+(require "simulator.rkt")
 
 (define FINAL-WORLD
   (big-bang INITIAL-MENU

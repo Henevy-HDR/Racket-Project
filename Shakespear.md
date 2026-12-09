@@ -1,6 +1,6 @@
 # Shakespeare
 
-Developer guide  Main branch — standard 2D windshield
+Extended developer reference (supplements the PF1 developer guide)
 
 This guide follows the simulator from the launcher to the cockpit and the two landing outcomes. Each section explains one source file and the functions that connect it to the rest of the program. Read it alongside the [user guide](docs/Felix_Lorenzo_PF1_User.md).
 
@@ -32,7 +32,7 @@ Aircraft motion uses metres, seconds and degrees; throttle is an integer percent
 
 | Handoff | Data and responsibility |
 | --- | --- |
-| Menu → flight | `launcher-menu.rkt` uses `map-point-picker.rkt` and `mapping.rkt`; `launcher.rkt` passes selected airframe, viewport and endpoints to `initial-route-flight-view`. |
+| Menu → flight | `launcher-menu.rkt` uses `map-point-picker.rkt` and `mapping.rkt`; `choose-flight` in `simulator.rkt` passes selected airframe, viewport and endpoints to `initial-route-flight-view`. |
 | Controls → physics | `main.rkt` calls `controls.rkt`, then selects `step-ground-aircraft` or `step-aircraft` from `physics.rkt`. The returned aircraft becomes the next state. |
 | Flight → map | `main.rkt` converts local position through `mapping.rkt`, requests the tile and places its heading marker. |
 | Flight → cockpit | `render.rkt` combines weather, terrain and gauges from `cockpit-instruments.rkt`; drawing does not advance the flight physics. |
@@ -42,9 +42,9 @@ Aircraft motion uses metres, seconds and degrees; throttle is an integer percent
 
 ## Files and functions
 
-### `launcher.rkt`  The entry point
+### `launcher.rkt` and `simulator.rkt`  The entry point
 
-`choose-flight(menu, key)` looks up an `Airframe` with `airframe-for-key`. A matching number starts `initial-route-flight-view` with both selected endpoints and the current viewport. Other keys go to `browse-menu-map`. `tick-simulator` and `draw-simulator` dispatch according to the world type. `resize-simulator` is the callback for `(display-mode 'fullscreen resize-simulator)`; no custom GUI canvas is needed. Escape is handled before other keys: `back-to-menu` creates a fresh menu at the same size, while Escape in the menu calls `stop-with`. Mouse clicks are handled only in the menu.
+`launcher.rkt` contains only the `big-bang` declaration. The handlers it registers are defined in `simulator.rkt`, which `test.rkt` can import without opening a window. `choose-flight(menu, key)` looks up an `Airframe` with `airframe-for-key`. A matching number starts `initial-route-flight-view` with both selected endpoints and the current viewport. Other keys go to `browse-menu-map`. `tick-simulator` and `draw-simulator` dispatch according to the world type. `resize-simulator` is the callback for `(display-mode 'fullscreen resize-simulator)`; no custom GUI canvas is needed. Escape is handled before other keys: `back-to-menu` creates a fresh menu at the same size, while Escape in the menu calls `stop-with`. Mouse clicks are handled only in the menu.
 
 ### `launcher-menu.rkt`  The aircraft menu
 
@@ -54,7 +54,7 @@ Aircraft motion uses metres, seconds and degrees; throttle is an integer percent
 
 ### `map-point-picker.rkt`  Choosing the route
 
-`PickPoints` keeps independent departure and arrival views. `pick-points-center(points, departure?)` and `pick-points-zoom(points, departure?)` choose the relevant fields. `handle-mouse(points, departure?, x, y)` uses the clicked panel's tile and zoom, and `tile-point` applies the inverse Web Mercator projection to turn fractional tile coordinates into longitude/latitude. It changes only the clicked endpoint.
+`PickPoints` keeps independent departure and arrival views (`launcher-menu.rkt` reads the relevant center and zoom with `pick-points-center(points, departure?)` and `pick-points-zoom(points, departure?)`). `handle-mouse(points, departure?, x, y)` uses the clicked panel's tile and zoom, and `tile-and-remainder->deg-coord` applies the inverse Web Mercator projection to turn fractional tile coordinates into longitude/latitude. It changes only the clicked endpoint.
 
 `handle-key` dispatches to `change-editing-point` (C) or `move-view`. Panning moves by a tile at the old zoom, wraps east/west and clamps north/south. Zoom is limited to 0–19 and retains the geographic center. Browsing preserves both selected endpoints.
 
@@ -92,11 +92,11 @@ The step then computes thrust from throttle, drag from speed and lift, and lift 
 
 `distance->degree-coord` converts local east/north distances to longitude/latitude relative to departure. Longitude divides by `111320*cos(latitude)` (latitude in radians), latitude by `111320`. This is a local approximation, not a global geodesic trajectory model. `coordinates->tile-columns-raw` applies Web Mercator, wrapping longitude and clamping latitude. The integer parts identify a tile (`coordinates->tile-columns`), while the fractional parts multiplied by 256 give the marker pixel position (`get-tile-pixel-remainder`). `position->tile-url` constructs the request key; `deg-coordinates->tile` fetches the OpenStreetMap raster tile. `add-marker-to-map` rotates and positions the aircraft image. `altitude->zoom` estimates the desired tile width from twice the altitude using the starting latitude and clamps zoom to 0–19.
 
-`distance-to-point` computes the great-circle Haversine distance. With latitudes φ₁, φ₂ and longitude difference Δλ in radians, `a = sin²(Δφ/2) + cos(φ₁) cos(φ₂) sin²(Δλ/2)` and `d = 2R asin(sqrt(a))`, using R = 6,371,000 m. The code clamps a to [0,1] to avoid roundoff errors. `has-aircraft-arrived?(a,b,r)` is simply the test that the distance is at most r metres. It does not check altitude or touchdown; `main.rkt` supplies those conditions. No test tiles are downloaded on module initialization.
+`distance-to-point` computes the great-circle Haversine distance. With latitudes φ₁, φ₂ and longitude difference Δλ in radians, `a = sin²(Δφ/2) + cos(φ₁) cos(φ₂) sin²(Δλ/2)` and `d = 2R · atan2(√a, √(1−a))`, using R = 6,371,000 m. `has-aircraft-arrived?(a,b,r)` is simply the test that the distance is at most r metres. It does not check altitude or touchdown; `main.rkt` supplies those conditions. No test tiles are downloaded on module initialization.
 
 ### `render.rkt`  Putting the cockpit together
 
-`render-cockpit-over(aircraft, map-image, background)` converts altitude, speed and vertical speed into display units and calls the instrument functions. It passes their images and the windshield to `compose-cockpit-over`. `render-windshield` chooses the sky from rain strength, overlays the cloud layer, calls `render-terrain`, then draws rain streaks, droplets and wipers. `render-cockpit-over-to-fit` scales the cockpit proportionally and centers it in the viewport. `render-scenery-credit` adds scenery attribution when the terrain is ready (only possible in the experimental branch).
+`render-cockpit-over(aircraft, map-image, background)` converts altitude, speed and vertical speed into display units and calls the instrument functions. It passes their images and the windshield to `compose-cockpit-over`. `render-windshield` chooses the sky from rain strength, overlays the cloud layer, calls `render-terrain`, then draws rain streaks, droplets and wipers. `render-cockpit-over-to-fit` scales the cockpit proportionally and centers it in the viewport. `render-scenery-credit` would add scenery attribution when terrain is ready; since `terrain-ready?` is always false, it returns the cockpit unchanged.
 
 ### `cockpit-instruments.rkt`  Drawing the gauges
 
@@ -106,19 +106,19 @@ The instrument functions turn a reading into an image using a static face and dy
 
 ### `cloud-animations.rkt`  Moving clouds
 
-**`cloud-animation-tick(world)`** returns the next `CloudWorld`. If a group is visible, it increments each cloud’s age and drops clouds that have moved off screen. When the last cloud leaves, it chooses how long to wait before the next group. With an empty world, it counts down that wait, then creates a random group of one or two clouds. The paused and stopped states used by the demo are returned unchanged.
+**`cloud-animation-tick(world)`** returns the next `CloudWorld`. If a group is visible, it increments each cloud’s age and drops clouds that have moved off screen. When the last cloud leaves, it chooses how long to wait before the next group. With an empty world, it counts down that wait, then creates a random group of one or two clouds.
 
 A cloud’s age drives both its size and its travel from near the centre toward the edge of the screen. `draw-cloud-layer` draws the current group onto a transparent image using those positions and sizes. The cockpit places this layer over the sky. `run-cloud-animation` starts the separate cloud demo with its own controls.
 
 ### `windshield-rain.rkt`  Droplets and wipers
 
-**`windshield-tick(world)`** returns a new `Windshield` for the next frame. It ages and moves existing `glass-bead` values, removes expired beads, and adds droplets based on rain strength. Each bead can store a short trail of its recent positions. When the wipers are moving, the function advances the sweep and removes beads whose heads were crossed. It clears a surviving bead’s trail if the sweep crossed any point in that trail.
+**`windshield-tick(world)`** returns a new `Windshield` for the next frame. It moves every `Raindrop` down and slightly outward (`advance-drop`), keeps only the visible ones (`drop-visible?`), and adds one new drop per tick while rain strength is above zero. When the wipers are moving, it advances the sweep phase and `wipe-drops` removes every drop that either blade touches (`wiped-by?`).
 
-`toggle-wipers` flips the switch while preserving the blade phase. Switching off partway through a sweep lets the blades return to their parked position. `draw-air-streaks` draws the rain outside the glass. `draw-windshield-water` draws the slower beads and trails on the glass, along with the wipers. `run-windshield` is the separate rain demo.
+`toggle-wipers` flips the switch while preserving the blade phase. Switching off partway through a sweep lets the blades return to their parked position. `draw-rain-streaks` draws the rain outside the glass. `draw-windshield-and-drop` draws the drops on the glass along with the wipers. `run-windshield` is the separate rain demo.
 
 ### `terrain.rkt`  Standard windshield interface
 
-`update-terrain!` returns void, `render-terrain` returns the supplied sky unchanged, and `terrain-ready?` returns false. This small module preserves the exact interface used by the experimental branch without requiring elevation downloads, lake data or a 3D engine. The shared flight and cockpit code needs no branch-specific conditionals.
+`update-terrain!` returns void, `render-terrain` returns the supplied sky unchanged, and `terrain-ready?` returns false. This small placeholder keeps the interface of the 3D scenery we explored during development, without elevation downloads or a 3D engine, so the flight and cockpit code need no special cases.
 
 
 ### `crash.rkt`  Ending a flight
@@ -141,6 +141,6 @@ A cloud’s age drives both its size and its travel from near the centre toward 
 
 ### `test.rkt`  Automated checks
 
-The suite uses `check-expect` and `check-within` for exact results and numerical tolerances. It tests forces, motion, ground roll, touchdown attitude, map coordinate conversion, independent picker state, geographic arrival, cockpit drawing and animation logic. Representative map fixtures avoid relying on live tile downloads. There are 333 check declarations in this archive; no fresh runtime results are claimed. Run `raco test source/test.rkt` from the project root in the configured desktop environment.
+The suite uses `check-expect` and `check-within` for exact results and numerical tolerances. It tests forces, motion, ground roll, touchdown attitude, map coordinate conversion, independent picker state, geographic arrival, cockpit drawing and animation logic. Representative map fixtures avoid relying on live tile downloads. All 577 checks pass. Run `raco test source/test.rkt` from the project root in the configured desktop environment.
 
 [Return to README](README.md)
