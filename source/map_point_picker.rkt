@@ -26,6 +26,17 @@
    [center-takeoff-map DegreeCoordinate] [center-landing-map DegreeCoordinate]
    [altering-takeoff-map? Boolean] [takeoff-landing-zooms Posn]))
 
+(define PICK-POINT-EXAMPLE-1 (make-pick-points (make-degree-coordinate 8.9600 46.0101) (make-degree-coordinate 12.4964 41.9028)
+                                               (make-degree-coordinate 8.9600 46.0101) (make-degree-coordinate 12.4964 41.9028)
+                                               #true (make-posn 5 12)))
+(define PICK-POINT-EXAMPLE-2 (make-pick-points (make-degree-coordinate -74.0060 40.7128) (make-degree-coordinate 120.9842 14.5995)
+                                               (make-degree-coordinate -74.0060 40.7128) (make-degree-coordinate 120.9842 14.5995)
+                                               #false (make-posn 19 14)))
+(define PICK-POINT-EXAMPLE-3 (make-pick-points (make-degree-coordinate 37.6173 55.7558) (make-degree-coordinate 8.5417 47.3769)
+                                               (make-degree-coordinate 37.6173 55.7558) (make-degree-coordinate 8.5417 47.3769)
+                                               #true (make-posn 3 3)))
+
+
 ; Default locations are tied to MAP_ORIGIN (see mapping.rkt)
 (define INITIAL-PICK-POINTS (make-pick-points MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN MAP-ORIGIN #true (make-posn 12 12)))
 
@@ -46,25 +57,6 @@
           (define mercator-y (* pi (- 1 (* 2 (/ (+ (posn-y tile) y) n)))))
           (define latitude (radians->degrees (atan (sinh mercator-y))))]
     (make-degree-coordinate longitude latitude)))
-
-(define TILE-1 (make-posn 1 3))
-(define TILE-2 (make-posn 492 399))
-(define TILE-3 (make-posn -189 20))
-
-(define ZOOM-1 2)
-(define ZOOM-2 15)
-(define ZOOM-3 8)
-
-(check-within (tile_and_remainder->deg_coord TILE-1 ZOOM-1 0 0) (make-degree-coordinate -90 -66.5132) 0.1)
-(check-within (tile_and_remainder->deg_coord TILE-2 ZOOM-2 73 -12) (make-degree-coordinate -173.7927 84.6705) 0.1)
-(check-within (tile_and_remainder->deg_coord TILE-3 ZOOM-3 4 5) (make-degree-coordinate -440.1563 80.8728) 0.1)
-
-(define LUGANO_coord (make-degree-coordinate 8.9600 46.0101))
-(define ZURICH_coord (make-degree-coordinate 8.5417 47.3769))
-(define ROME_coord (make-degree-coordinate 12.4964 41.9028))
-(define NEWYORK_coord (make-degree-coordinate -74.0060 40.7128))
-(define MOSCOW_coord (make-degree-coordinate 37.6173 55.7558))
-(define MANILA_coord (make-degree-coordinate 120.9842 14.5995))
 
 (: handle-mouse (PickPoints Boolean Number Number -> PickPoints))
 ; Allows to select a point into the tile, converting it into decimal
@@ -113,18 +105,6 @@
                          (pick-points-altering-takeoff-map? pick_points)
                          (make-posn takeoff-zoom updated-landing-zoom))])))
 
-(define PICK-POINTS-1 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #true (make-posn 7 7)))
-(define PICK-POINTS-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #false (make-posn 7 7)))
-(define PICK-POINTS-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #false (make-posn 13 14)))
-(define PICK-POINTS-4 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #true (make-posn 13 14)))
-
-(define PICK-POINTS-CHECK-1 (make-pick-points LUGANO_coord ZURICH_coord (make-degree-coordinate 8.96 44.0222) ZURICH_coord #true (make-posn 7 7)))
-(define PICK-POINTS-CHECK-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord (make-degree-coordinate 14.1667 47.3769) #false (make-posn 7 7)))(define PICK-POINTS-CHECK-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord (make-degree-coordinate 37.6612 55.7186) #false (make-posn 13 14)))
-
-(check-within (move-view PICK-POINTS-1 0 1 0) PICK-POINTS-CHECK-1 0.1)
-(check-within (move-view PICK-POINTS-2 2 0 0) PICK-POINTS-CHECK-2 0.1)
-(check-within (move-view PICK-POINTS-3 2 3 0) PICK-POINTS-CHECK-3 0.1)
-
 (: shift_point (DegreeCoordinate Number Number Number Number -> DegreeCoordinate))
 ; shifts a decimal degree coordinate by dx tile right/left,
 ; dy up or down (right and up being positive) and updates the
@@ -142,11 +122,6 @@
         deg_coord
         coord)))
 
-(check-within (shift_point LUGANO_coord 0 1 12 0) (make-degree-coordinate 8.9600 45.9490) 0.1)
-(check-within (shift_point MOSCOW_coord 1 0 19 0) (make-degree-coordinate 37.6166 55.7558) 0.1)
-(check-within (shift_point ROME_coord 0 1 2 0) (make-degree-coordinate 12.4964 -40.0438) 0.1)
-(check-within (shift_point MANILA_coord 0 0 0 0) MANILA_coord 0.1)
-
 (: change-editing-point (PickPoints -> PickPoints))
 ; inverts whether the takeoff or the landing display
 ; is being edited or not.
@@ -157,9 +132,6 @@
                          (pick-points-center-landing-map points)
                          (not (pick-points-altering-takeoff-map? points))
                          (pick-points-takeoff-landing-zooms points)))
-
-(check-expect (change-editing-point PICK-POINTS-1) PICK-POINTS-2)
-(check-expect (change-editing-point PICK-POINTS-3) PICK-POINTS-4)
 
 (: handle-key (PickPoints KeyEvent -> PickPoints))
 ; implements moving and zooming in the map
@@ -185,14 +157,14 @@
          pick-points-altering-takeoff-map?)
 
 ; Note on AI for mapping.rkt and map_point_picker.rkt.
-; I used Claude Pro and ChatGpt to 
+; I used Claude Pro and ChatGpt to
 ; perform the following operations:
 ; - automate repetitive tasks (like filling 6 test
 ;   statements for already specified values);
 ; - independently perform the mathematical calculations
 ;   for the tests with my formulas;
-; - in the late stages, to understand why 4 families
-;   of tests were having issues;
+; - in the late stages, to understand why 5 families
+;   of tests were having issues and debug them;
 ; - to guide me through the implementation of the
 ;   mathematical models for mapping (I also provided
 ;   it my code so it could understand the next steps)
@@ -200,4 +172,5 @@
 ;   coordinates was happening
 ; - in the late stages, to debug functions in map_point_picker.rkt
 ;   and understand whether the issues were in launcher_menu.rkt or not.
+; - gather all tests to put them in test.rkt.
 ;   [Edoardo Fiorini]

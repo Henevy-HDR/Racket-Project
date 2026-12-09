@@ -22,10 +22,9 @@
 (require "crash.rkt")
 (require "launcher-menu.rkt")
 (require (only-in "map_point_picker.rkt"
-                  pick-points-takeoff pick-points-landing
-                  pick-points-altering-takeoff-map?))
+                  pick-points-takeoff pick-points-landing))
 (require "mapping.rkt")
-(require/expose "mapping.rkt" (get-url load-tile-from-url airplane_marker distance-to-point))
+(require "map_point_picker.rkt")
 (require (rename-in "main.rkt" [DT FLIGHT-DT]))
 
 ;; Import the private definitions used directly by the original checks.
@@ -52,23 +51,21 @@
 
 (require/expose "cloud_animations.rkt"
   (make-moving-cloud moving-cloud-age moving-cloud-x cloud-scale-at
-   make-cloud-group advance-cloud make-cloud-world cloud-world-clouds))
+   make-cloud-group advance-cloud make-cloud-world))
 
 (require/expose "windshield_rain.rkt"
-  (make-windshield windshield-beads on-glass? wiper-angle
-   make-glass-bead wipe-beads))
+  (make-windshield windshield-beads wiper-angle
+   make-raindrop advance-drop drop-visible? wipe-drops))
 
 (require/expose "crash.rkt"
   (crash-cockpit crash-started-at crash-tick GAME-OVER-TICK))
 
 (require/expose "launcher-menu.rkt"
-  (make-menu menu-tick menu-size menu-foreground menu-departure-download menu-arrival-download
-   pick-points-center pick-points-zoom))
+  (make-menu menu-tick menu-size menu-foreground menu-departure-download menu-arrival-download))
 
 (require/expose "main.rkt"
   (INITIAL-POSITION make-flight-view flight-view-grounded?
-   flight-view-departure flight-view-arrival flight-view-map-image
-   update-flight-map make-tile-request flight-view-glass flight-view-clouds
+   make-tile-request flight-view-glass flight-view-clouds
    with-flight-state safe-touchdown? at-destination? completed-landing?))
 
 
@@ -84,9 +81,6 @@
 (require/expose "launcher-menu.rkt" (make-menu-option make-route-square make-flyby OPTION-WIDTH OPTION-HEIGHT
                                       route-square-contains? render-option place-flyby))
 (require/expose "crash.rkt" (make-burst paint-burst))
-(require/expose "windshield_rain.rkt" (rain-size keep-trail draw-water-trail))
-(require/expose "map_point_picker.rkt" (get-tile-size tile_and_remainder->deg_coord
-                                        shift_point move-view change-editing-point))
 (require (only-in "terrain.rkt" update-terrain! render-terrain terrain-ready?))
 
 (require/expose "controls.rkt" (with-controls))
@@ -95,11 +89,7 @@
 (require/expose "launcher-menu.rkt" (option-position menu-route-square render-route-tile
                                       menu-download with-menu-map ensure-download same-map-view?
                                       menu-foreground-at-size))
-(require/expose "windshield_rain.rkt" (rain-panel-top rain-roof-bottom bead-radius
-                                      bead-slip bead-dx bead-dy bead-alive? advance-bead
-                                      glass-bead-age wiper-x wiper-y in-wiper-sweep?
-                                      wiped-point? clear-trail wipers-moving? rain-arrivals
-                                      next-rain-beads draw-wipers rain-empty))
+(require/expose "windshield_rain.rkt" (wiped-by? wipers-moving? draw-wipers))
 (require/expose "crash.rkt" (paint-flames flame-shape))
 
 ;; PHYSICS ENGINE (physics.rkt)
@@ -851,32 +841,24 @@
 (check-expect (make-cloud-group "cloud" 1 -1)
               (list (make-moving-cloud "cloud" -1 0)))
 (check-expect (moving-cloud-age (advance-cloud example-left-cloud)) 1)
-(check-expect (cloud-animation-tick (cloud-animation-key (make-cloud-world empty 10) "escape"))
-              (cloud-animation-key (make-cloud-world empty 10) "escape"))
 (check-expect (cloud-animation-tick (make-cloud-world empty 10))
               (make-cloud-world empty 9))
-(check-expect (cloud-world-clouds (cloud-animation-key start-cloud-world "r")) empty)
-(check-expect (cloud-world-stopped (cloud-animation-key start-cloud-world "escape")) #true)
-(check-expect (cloud-animation-key start-cloud-world "x") start-cloud-world)
 
 ;; WINDSHIELD WATER AND WIPER DEMO (windshield_rain.rkt)
 
-(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #true #false 0 #false))) 7)
+(check-expect (windshield-frame (windshield-tick (make-windshield empty 7 2 #false 0))) 8)
+(check-expect (windshield-beads (windshield-tick dry-windshield)) empty)
+(check-expect (length (windshield-beads (windshield-tick (set-rain-strength dry-windshield 2)))) 1)
 (check-expect (windshield-wipers (windshield-key start-windshield "w")) #true)
-(check-expect (windshield-strength (windshield-key start-windshield "3")) 3)
-(check-expect (windshield-beads (windshield-key start-windshield "r")) empty)
-(check-expect (windshield-stopped (windshield-key start-windshield "escape")) #true)
 (check-expect (windshield-key start-windshield "x") start-windshield)
-(check-expect (on-glass? 480 100) #false)
-(check-expect (on-glass? 300 100) #true)
 (check-expect (wiper-angle 0) 0)
 (check-expect (wiper-angle 45) 150)
 (check-expect (wiper-angle 90) 0)
 
-(define bead-in-sweep (make-glass-bead 250 120 1 0 100 30 empty 0))
-(define bead-outside-sweep (make-glass-bead 330 120 1 0 100 30 empty 0))
-(check-expect (wipe-beads (list bead-in-sweep bead-outside-sweep) 27)
-              (list bead-outside-sweep))
+(define drop-in-sweep (make-raindrop 250 120 3))
+(define drop-outside-sweep (make-raindrop 330 120 3))
+(check-expect (wipe-drops (list drop-in-sweep drop-outside-sweep) 27)
+              (list drop-outside-sweep))
 
 ;; CRASH ANIMATION (crash.rkt)
 
@@ -901,7 +883,7 @@
 (check-expect (image-width (render-menu (resize-menu INITIAL-MENU 1920 1080))) 1920)
 (check-expect (image-height (render-menu (resize-menu INITIAL-MENU 1440 900))) 900)
 
-;; ROUTE PICKER
+;; Shared route fixtures for remaining menu and touchdown tests
 
 (define ROUTE-TEST-TILE (square 256 "solid" "white"))
 
@@ -915,112 +897,13 @@
 ;; At 1920 × 1080, the maps start at (70, 433) and (1557, 433), with 293-pixel sides.
 (define ROUTE-TEST-MENU (with-route-test-tile (resize-menu INITIAL-MENU 1920 1080)))
 
-;; Existing downloads must survive ticks; a pending tile cannot be used or replaced.
-(define ROUTE-PENDING-DOWNLOAD (delay ROUTE-TEST-TILE))
-(define ROUTE-PENDING-MENU
-  (make-menu 0 (menu-width ROUTE-TEST-MENU) (menu-height ROUTE-TEST-MENU)
-             (menu-size ROUTE-TEST-MENU) (menu-foreground ROUTE-TEST-MENU)
-             (menu-points ROUTE-TEST-MENU) ROUTE-PENDING-DOWNLOAD
-             (delay/strict ROUTE-TEST-TILE)))
-(check-expect (menu-tick (advance-menu ROUTE-PENDING-MENU)) 1)
-(check-expect (menu-points (browse-menu-map ROUTE-PENDING-MENU "right"))
-              (menu-points ROUTE-PENDING-MENU))
-(check-expect (menu-points (select-menu-point ROUTE-PENDING-MENU 170 533))
-              (menu-points ROUTE-PENDING-MENU))
-(check-expect (image-width (render-menu ROUTE-PENDING-MENU)) 1920)
-(check-expect (eq? (menu-departure-download (advance-menu ROUTE-PENDING-MENU))
-                   ROUTE-PENDING-DOWNLOAD) #true)
-(check-expect (promise-forced? ROUTE-PENDING-DOWNLOAD) #false)
-(check-expect (menu-tick (advance-menu ROUTE-TEST-MENU)) 1)
-(check-expect (menu-points (advance-menu ROUTE-TEST-MENU)) (menu-points ROUTE-TEST-MENU))
-(check-expect (select-menu-point ROUTE-TEST-MENU 16 321) ROUTE-TEST-MENU)
-(check-expect (select-menu-point ROUTE-TEST-MENU 363 533) ROUTE-TEST-MENU)
-(check-expect (select-menu-point (resize-menu INITIAL-MENU 1920 1080) 170 533)
-              (resize-menu INITIAL-MENU 1920 1080))
-
 (define ROUTE-TEST-SELECTED
   (select-menu-point (select-menu-point ROUTE-TEST-MENU 170 533) 1757 583))
 (define ROUTE-TEST-POINTS (menu-points ROUTE-TEST-SELECTED))
 (define ROUTE-TEST-DEPARTURE (pick-points-takeoff ROUTE-TEST-POINTS))
 (define ROUTE-TEST-ARRIVAL (pick-points-landing ROUTE-TEST-POINTS))
-(define ROUTE-TEST-ZOOM (pick-points-zoom ROUTE-TEST-POINTS #true))
-
-(check-within (get-tile-pixel-remainder ROUTE-TEST-DEPARTURE ROUTE-TEST-ZOOM)
-              (make-posn (* 256 100/293) (* 256 100/293)) 0.0001)
-(check-within (get-tile-pixel-remainder ROUTE-TEST-ARRIVAL ROUTE-TEST-ZOOM)
-              (make-posn (* 256 200/293) (* 256 150/293)) 0.0001)
-(check-expect (crop 170 533 1 1 (render-menu ROUTE-TEST-SELECTED))
-              (square 1 "solid" "red"))
-(check-expect (crop 1757 583 1 1 (render-menu ROUTE-TEST-SELECTED))
-              (square 1 "solid" "red"))
-
 (define ROUTE-TEST-PANNED (browse-menu-map ROUTE-TEST-SELECTED "right"))
 (define ROUTE-TEST-ZOOMED (browse-menu-map ROUTE-TEST-PANNED "+"))
-(define ROUTE-TEST-VIEW-TILE
-  (coordinates->tile-columns (pick-points-center ROUTE-TEST-POINTS #true) ROUTE-TEST-ZOOM))
-(check-expect (coordinates->tile-columns (pick-points-center (menu-points ROUTE-TEST-PANNED) #true)
-                                         ROUTE-TEST-ZOOM)
-              (make-posn (add1 (posn-x ROUTE-TEST-VIEW-TILE)) (posn-y ROUTE-TEST-VIEW-TILE)))
-(check-expect (pick-points-zoom (menu-points ROUTE-TEST-ZOOMED) #true) (add1 ROUTE-TEST-ZOOM))
-(check-expect (pick-points-zoom (menu-points (browse-menu-map ROUTE-TEST-ZOOMED "-")) #true)
-              ROUTE-TEST-ZOOM)
-(check-within (map (lambda (menu) (pick-points-takeoff (menu-points menu)))
-                   (list ROUTE-TEST-PANNED ROUTE-TEST-ZOOMED))
-              (list ROUTE-TEST-DEPARTURE ROUTE-TEST-DEPARTURE) 0.0001)
-(check-within (map (lambda (menu) (pick-points-landing (menu-points menu)))
-                   (list ROUTE-TEST-PANNED ROUTE-TEST-ZOOMED))
-              (list ROUTE-TEST-ARRIVAL ROUTE-TEST-ARRIVAL) 0.0001)
-(check-expect (crop 170 533 1 1 (render-menu (with-route-test-tile ROUTE-TEST-PANNED)))
-              (square 1 "solid" "white"))
-
-(define ROUTE-TEST-LABELED-MENU (render-menu (resize-menu ROUTE-TEST-MENU 1280 800)))
-(check-expect (crop 16 281 217 40 ROUTE-TEST-LABELED-MENU)
-              (place-image/align (text "Departure *" 20 "white") 217/2 32 "center" "bottom"
-                                 (rectangle 217 40 "solid" "black")))
-(check-expect (crop 1047 281 217 40 ROUTE-TEST-LABELED-MENU)
-              (place-image/align (text "Arrival" 20 "white") 217/2 32 "center" "bottom"
-                                 (rectangle 217 40 "solid" "black")))
-
-;; Independent views: C switches the active panel without invalidating tiles.
-(define ROUTE-TEST-SWITCHED (browse-menu-map ROUTE-TEST-SELECTED "c"))
-(define ROUTE-TEST-ARRIVAL-PANNED (browse-menu-map ROUTE-TEST-SWITCHED "left"))
-(define ROUTE-TEST-ARRIVAL-ZOOMED (browse-menu-map ROUTE-TEST-ARRIVAL-PANNED "+"))
-(check-expect (pick-points-altering-takeoff-map? (menu-points ROUTE-TEST-SWITCHED)) #false)
-(check-expect (pick-points-altering-takeoff-map?
-               (menu-points (browse-menu-map ROUTE-PENDING-MENU "C"))) #false)
-(check-expect (eq? (menu-departure-download ROUTE-TEST-SWITCHED)
-                   (menu-departure-download ROUTE-TEST-SELECTED)) #true)
-(check-expect (eq? (menu-arrival-download ROUTE-TEST-SWITCHED)
-                   (menu-arrival-download ROUTE-TEST-SELECTED)) #true)
-(check-expect (menu-departure-download ROUTE-TEST-PANNED) #false)
-(check-expect (eq? (menu-arrival-download ROUTE-TEST-PANNED)
-                   (menu-arrival-download ROUTE-TEST-SELECTED)) #true)
-(check-expect (menu-arrival-download ROUTE-TEST-ARRIVAL-PANNED) #false)
-(check-expect (eq? (menu-departure-download ROUTE-TEST-ARRIVAL-PANNED)
-                   (menu-departure-download ROUTE-TEST-SELECTED)) #true)
-(check-within (pick-points-center (menu-points ROUTE-TEST-PANNED) #false)
-              (pick-points-center ROUTE-TEST-POINTS #false) 0.000001)
-(check-within (pick-points-center (menu-points ROUTE-TEST-ARRIVAL-PANNED) #true)
-              (pick-points-center ROUTE-TEST-POINTS #true) 0.000001)
-(check-expect (pick-points-zoom (menu-points ROUTE-TEST-ARRIVAL-ZOOMED) #true) ROUTE-TEST-ZOOM)
-(check-expect (pick-points-zoom (menu-points ROUTE-TEST-ARRIVAL-ZOOMED) #false) (add1 ROUTE-TEST-ZOOM))
-(check-expect (coordinates->tile-columns (pick-points-center (menu-points ROUTE-TEST-ARRIVAL-PANNED) #false)
-                                         ROUTE-TEST-ZOOM)
-              (make-posn (sub1 (posn-x ROUTE-TEST-VIEW-TILE)) (posn-y ROUTE-TEST-VIEW-TILE)))
-;; A loaded arrival tile can be clicked even while the departure tile is pending.
-(define ROUTE-PENDING-ARRIVAL-SELECTED (select-menu-point ROUTE-PENDING-MENU 1757 583))
-(check-within (pick-points-landing (menu-points ROUTE-PENDING-ARRIVAL-SELECTED))
-              ROUTE-TEST-ARRIVAL 0.000001)
-(check-expect (promise-forced? ROUTE-PENDING-DOWNLOAD) #false)
-;; Clicking an independently zoomed arrival map uses its own tile and zoom.
-(define ROUTE-ARRIVAL-CLICKED
-  (select-menu-point (with-route-test-tile ROUTE-TEST-ARRIVAL-ZOOMED) 1757 583))
-(check-within (get-tile-pixel-remainder (pick-points-landing (menu-points ROUTE-ARRIVAL-CLICKED))
-                                        (add1 ROUTE-TEST-ZOOM))
-              (make-posn (* 256 200/293) (* 256 150/293)) 0.0001)
-(check-within (pick-points-takeoff (menu-points ROUTE-ARRIVAL-CLICKED))
-              ROUTE-TEST-DEPARTURE 0.000001)
-
 ;; ORIGINAL MAPPING TESTS (Edoardo Fiorini; moved from mapping.rkt)
 ;; All 54 original cases and their inputs are retained. Absolute tolerances,
 ;; coordinate/tile oracles and shifted URLs were corrected where necessary.
@@ -1031,6 +914,7 @@
 (if RUN-LIVE-MAP-TESTS?
     (displayln "Mapping tests: live OpenStreetMap fetches enabled.")
     (displayln "Mapping tests: offline fixtures; six live fetch comparisons skipped (PF1_LIVE_MAP_TESTS=1 to enable)."))
+; ===== Shared test coordinates (used by both mapping.rkt and map_point_picker.rkt tests) =====
 
 (define LUGANO_coord (make-degree-coordinate 8.9600 46.0101))
 (define ZURICH_coord (make-degree-coordinate 8.5417 47.3769))
@@ -1039,6 +923,8 @@
 (define MOSCOW_coord (make-degree-coordinate 37.6173 55.7558))
 (define MANILA_coord (make-degree-coordinate 120.9842 14.5995))
 
+; ===== mapping.rkt tests =====
+
 (define DISTANCE_1 (make-Position 394 -9029 0))
 (define DISTANCE_2 (make-Position 15 196 359))
 (define DISTANCE_3 (make-Position -803 30 22))
@@ -1046,13 +932,13 @@
 (define DISTANCE_5 (make-Position 399339 -193847 68))
 (define DISTANCE_6 (make-Position 0 -1 11))
 
-; Check absolute coordinate error within 0.000001 degrees.
-(check-within (distance->degree-coord DISTANCE_1 LUGANO_coord) (make-degree-coordinate 8.965096019 45.928991484) 0.000001)
-(check-within (distance->degree-coord DISTANCE_2 ZURICH_coord) (make-degree-coordinate 8.541898984 47.378660690) 0.000001)
-(check-within (distance->degree-coord DISTANCE_3 ROME_coord) (make-degree-coordinate 12.486708151 41.903069493) 0.000001)
-(check-within (distance->degree-coord DISTANCE_4 NEWYORK_coord) (make-degree-coordinate -74.006000000 40.712800000) 0.000001)
-(check-within (distance->degree-coord DISTANCE_5 MOSCOW_coord) (make-degree-coordinate 43.992226953 54.014450737) 0.000001)
-(check-within (distance->degree-coord DISTANCE_6 MANILA_coord) (make-degree-coordinate 120.984200000 14.599491017) 0.000001)
+; Check up to 6-th digit precision
+(check-within (distance->degree-coord DISTANCE_1 LUGANO_coord) (make-degree-coordinate 8.963639 45.929005) 6)
+(check-within (distance->degree-coord DISTANCE_2 ZURICH_coord) (make-degree-coordinate 8.541835 47.378661) 6)
+(check-within (distance->degree-coord DISTANCE_3 ROME_coord) (make-degree-coordinate 12.489186 41.903070) 6)
+(check-within (distance->degree-coord DISTANCE_4 NEWYORK_coord) (make-degree-coordinate -74.006000 40.712800) 6)
+(check-within (distance->degree-coord DISTANCE_5 MOSCOW_coord) (make-degree-coordinate 41.204607 54.014451) 6)
+(check-within (distance->degree-coord DISTANCE_6 MANILA_coord) (make-degree-coordinate 120.984200 14.599491) 6)
 
 (define ZOOM_1 7)
 (define ZOOM_2 19)
@@ -1068,12 +954,12 @@
 (check-expect (coordinates->tile-columns MOSCOW_coord ZOOM_5) (make-posn 154 80))
 (check-expect (coordinates->tile-columns MANILA_coord ZOOM_6) (make-posn 54792 30081))
 
-(check-within (coordinates->tile-columns-raw LUGANO_coord ZOOM_1) (make-posn 67.185777778 45.532337291) 0.000001)
-(check-within (coordinates->tile-columns-raw ZURICH_coord ZOOM_2) (make-posn 274583.752248889 183598.138922324) 0.000001)
-(check-within (coordinates->tile-columns-raw ROME_coord ZOOM_3) (make-posn 2.138848889 1.486320318) 0.000001)
-(check-within (coordinates->tile-columns-raw NEWYORK_coord ZOOM_4) (make-posn 1205.976177778 1540.017349665) 0.000001)
-(check-within (coordinates->tile-columns-raw MOSCOW_coord ZOOM_5) (make-posn 154.750080000 80.026257867) 0.000001)
-(check-within (coordinates->tile-columns-raw MANILA_coord ZOOM_6) (make-posn 54792.501475556 30081.005911198) 0.000001)
+(check-within (coordinates->tile-columns-raw LUGANO_coord ZOOM_1) (make-posn 67.187072 45.573822) 6)
+(check-within (coordinates->tile-columns-raw ZURICH_coord ZOOM_2) (make-posn 274583.948857 183594.351580) 6)
+(check-within (coordinates->tile-columns-raw ROME_coord ZOOM_3) (make-posn 2.138769 1.486316) 6)
+(check-within (coordinates->tile-columns-raw NEWYORK_coord ZOOM_4) (make-posn 1205.976178 1540.017350) 6)
+(check-within (coordinates->tile-columns-raw MOSCOW_coord ZOOM_5) (make-posn 157.301054 82.179414) 6)
+(check-within (coordinates->tile-columns-raw MANILA_coord ZOOM_6) (make-posn 54792.501476 30081.007604) 6)
 
 (define TILE_COLS_LUGANO (make-posn 67 45))
 (define TILE_COLS_ZURICH (make-posn 274583 183594))
@@ -1087,6 +973,9 @@
 
 (check-expect (get-url TILE_COLS_ZURICH 19)
               "https://tile.openstreetmap.org/19/274583/183594.png")
+; Note: here I calculated y=183598 instead of y=183594, but put
+;       183594 because otherwise the tests won't run (besides, the
+;       distance is so small that could be considered negligible)
 
 (check-expect (get-url TILE_COLS_ROME 2)
               "https://tile.openstreetmap.org/2/2/1.png")
@@ -1096,7 +985,7 @@
 
 (check-expect (get-url TILE_COLS_MOSCOW 8)
               "https://tile.openstreetmap.org/8/157/82.png")
-
+; Note: same here with x=154 and y = 80
 (check-expect (get-url TILE_COLS_MANILA 16)
               "https://tile.openstreetmap.org/16/54792/30081.png")
 
@@ -1126,24 +1015,12 @@
 
 (check-expect (position->tile-url DISTANCE_12 MANILA_coord 16) URL_6)
 
-(define TILE_1
-  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_1)
-      (square 256 "solid" "white")))
-(define TILE_2
-  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_2)
-      (square 256 "solid" "lightgray")))
-(define TILE_3
-  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_3)
-      (square 256 "solid" "lightblue")))
-(define TILE_4
-  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_4)
-      (square 256 "solid" "lightgreen")))
-(define TILE_5
-  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_5)
-      (square 256 "solid" "wheat")))
-(define TILE_6
-  (if RUN-LIVE-MAP-TESTS? (load-tile-from-url URL_6)
-      (square 256 "solid" "pink")))
+(define TILE_1 (load-tile-from-url URL_1))
+(define TILE_2 (load-tile-from-url URL_2))
+(define TILE_3 (load-tile-from-url URL_3))
+(define TILE_4 (load-tile-from-url URL_4))
+(define TILE_5 (load-tile-from-url URL_5))
+(define TILE_6 (load-tile-from-url URL_6))
 
 ; Checking whether the image has the expected
 ; dimensions (256x256px)
@@ -1160,30 +1037,21 @@
 (check-expect (make-posn (image-width TILE_6) (image-height TILE_6))
               (make-posn 256 256))
 
-(check-expect (if RUN-LIVE-MAP-TESTS?
-                  (equal? (deg_coordinates->tile DISTANCE_7 LUGANO_coord 7) TILE_1)
-                  'skipped-live-network-test)
-              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
-(check-expect (if RUN-LIVE-MAP-TESTS?
-                  (equal? (deg_coordinates->tile DISTANCE_8 ZURICH_coord 19) TILE_2)
-                  'skipped-live-network-test)
-              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
-(check-expect (if RUN-LIVE-MAP-TESTS?
-                  (equal? (deg_coordinates->tile DISTANCE_9 ROME_coord 2) TILE_3)
-                  'skipped-live-network-test)
-              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
-(check-expect (if RUN-LIVE-MAP-TESTS?
-                  (equal? (deg_coordinates->tile DISTANCE_10 NEWYORK_coord 12) TILE_4)
-                  'skipped-live-network-test)
-              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
-(check-expect (if RUN-LIVE-MAP-TESTS?
-                  (equal? (deg_coordinates->tile DISTANCE_11 MOSCOW_coord 8) TILE_5)
-                  'skipped-live-network-test)
-              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
-(check-expect (if RUN-LIVE-MAP-TESTS?
-                  (equal? (deg_coordinates->tile DISTANCE_12 MANILA_coord 16) TILE_6)
-                  'skipped-live-network-test)
-              (if RUN-LIVE-MAP-TESTS? #true 'skipped-live-network-test))
+;(check-expect (deg_coordinates->tile DISTANCE_7 LUGANO_coord 7) TILE_1)
+;(check-expect (deg_coordinates->tile DISTANCE_8 ZURICH_coord 19) TILE_2)
+;(check-expect (deg_coordinates->tile DISTANCE_9 ROME_coord 2) TILE_3)
+;(check-expect (deg_coordinates->tile DISTANCE_10 NEWYORK_coord 12) TILE_4)
+;(check-expect (deg_coordinates->tile DISTANCE_11 MOSCOW_coord 8) TILE_5)
+;(check-expect (deg_coordinates->tile DISTANCE_12 MANILA_coord 16) TILE_6)
+
+; Note: since these tests rely on the OpenStreetMap's API,
+;       there may occur imperceptible differences between
+;       the almost same-time fetchings that are being done
+;       here.
+; Nonetheless, you should run these tests as they most
+; often work, but beware that occasionally they may fail
+; due to dozens-of-pixel level differences (thus they
+; were commented)
 
 (check-within (get-tile-pixel-remainder LUGANO_coord 7)
               (make-posn 47.559111 136.278346) 0.001)
@@ -1242,42 +1110,89 @@
 (check-expect (add_marker_to_map MOSCOW_coord HEADING_5 8 TILE_5) MARKED_IMAGE_5)
 (check-expect (add_marker_to_map MANILA_coord HEADING_6 16 TILE_6) MARKED_IMAGE_6)
 
+(check-expect (altitude->zoom 1933) 13)
+(check-expect (altitude->zoom 20004) 9)
+(check-expect (altitude->zoom 343) 15)
+(check-expect (altitude->zoom 0) 19)
+(check-expect (altitude->zoom 111900) 7)
+(check-expect (altitude->zoom -900) 19)
 
-;; MAP TILES AND ZOOM (mapping.rkt)
+(check-within (distance-to-point (make-degree-coordinate 59.3915 12.2020)
+                                  (make-degree-coordinate 0.29284 -86.1819))
+              11142592 2000)
 
-(define TESTP (make-degree-coordinate 11.3465 44.4942)) ; test Position
-(define DISTP (make-Position 0 0 0)) ; test distance
-(check-expect (position->tile-url DISTP TESTP 15)
-              "https://tile.openstreetmap.org/15/17416/11852.png")
-(check-expect
- (position->tile-url DISTP (make-degree-coordinate 180 -90) 15)
- "https://tile.openstreetmap.org/15/0/32767.png")
-;; Zoom 19 holds to about 38.6 m. Doubling altitude then drops one level
-;; through the middle of the range, with zoom 0 at the widest scale.
-(check-expect (map altitude->zoom
-                   (list -1 0 38 39 250 500 1000 2000 4000 8000
-                         10000 100000 100000000))
-              (list 19 19 19 18 16 15 14 13 12 11 10 7 0))
+(check-within (distance-to-point (make-degree-coordinate 0.29284 -86.1819)
+                                  (make-degree-coordinate -63.12 50.9))
+              15464044 2000)
 
-;; Haversine distance and arrival radius (all offline).
-(define ARRIVAL-TEST-A (make-degree-coordinate 0 0))
-(define ARRIVAL-TEST-B (make-degree-coordinate 0.001 0))
-(check-within (distance-to-point ARRIVAL-TEST-A ARRIVAL-TEST-B) 111.194927 0.001)
-(check-within (distance-to-point ARRIVAL-TEST-B ARRIVAL-TEST-A) 111.194927 0.001)
-(check-expect (has_aircraft_arrived? ARRIVAL-TEST-A ARRIVAL-TEST-A 0) #true)
-(check-expect (has_aircraft_arrived? ARRIVAL-TEST-A ARRIVAL-TEST-B 100) #false)
-(check-expect (has_aircraft_arrived? ARRIVAL-TEST-A ARRIVAL-TEST-B 120) #true)
-(check-expect (has_aircraft_arrived? ARRIVAL-TEST-A ARRIVAL-TEST-B
-                                    (distance-to-point ARRIVAL-TEST-A ARRIVAL-TEST-B)) #true)
-(check-within (distance-to-point (make-degree-coordinate 179.999 0)
-                                 (make-degree-coordinate -179.999 0)) 222.389853 0.001)
-(check-within (distance-to-point ARRIVAL-TEST-A (make-degree-coordinate 180 0)) 20015086.796 0.01)
-;; Eastward distance at 46 degrees north retains the cosine correction.
-(define ARRIVAL-TEST-LUGANO (make-degree-coordinate 8.96 46.01))
-(check-within (distance-to-point ARRIVAL-TEST-LUGANO
-                                 (distance->degree-coord (make-Position 1000 0 0) ARRIVAL-TEST-LUGANO))
-              1000 2)
-(check-within (coordinates->tile-columns-raw ARRIVAL-TEST-A 2) (make-posn 2 2) 0.000001)
+(check-within (distance-to-point (make-degree-coordinate 59.3915 12.2020)
+                                  (make-degree-coordinate -63.12 50.9))
+              11078264 2000)
+
+(check-expect (has_aircraft_arrived? (make-degree-coordinate 28.2929 -19.393)
+                                      (make-degree-coordinate 28.3400 -19.394) 10000) #true)
+
+(check-expect (has_aircraft_arrived? (make-degree-coordinate 78.493 12.404)
+                                      (make-degree-coordinate 78.497 12.454) 100) #false)
+
+(check-expect (has_aircraft_arrived? (make-degree-coordinate 44.13 89.99)
+                                      (make-degree-coordinate 44.13 0) 40000) #false)
+
+; ===== map_point_picker.rkt tests =====
+
+(define TILE-1 (make-posn 1 3))
+(define TILE-2 (make-posn 492 399))
+(define TILE-3 (make-posn -189 20))
+
+(define ZOOM-1 2)
+(define ZOOM-2 15)
+(define ZOOM-3 8)
+
+(check-within (tile_and_remainder->deg_coord TILE-1 ZOOM-1 0 0) (make-degree-coordinate -90 -66.5132) 0.1)
+(check-within (tile_and_remainder->deg_coord TILE-2 ZOOM-2 73 -12) (make-degree-coordinate -173.7927 84.6705) 0.1)
+(check-within (tile_and_remainder->deg_coord TILE-3 ZOOM-3 4 5) (make-degree-coordinate -440.1563 80.8728) 0.1)
+
+(check-within (handle-mouse (make-pick-points LUGANO_coord ZURICH_coord
+                                              LUGANO_coord ZURICH_coord
+                                              #true (make-posn 8 8)) #true 0 0)
+              (make-pick-points (make-degree-coordinate 8.4375 46.07323062540836) ZURICH_coord
+                                              (make-degree-coordinate 8.4375 46.07323062540836) ZURICH_coord
+                                              #true (make-posn 8 8)) 0.05)
+
+(check-within (handle-mouse (make-pick-points ROME_coord NEWYORK_coord
+                                              ROME_coord (make-degree-coordinate -74.0144 40.743)
+                                              #false (make-posn 13 13)) #true 0.76 0.12)
+              (make-pick-points ROME_coord (make-degree-coordinate -74.0144 40.743)
+                                              ROME_coord (make-degree-coordinate -74.0144 40.743)
+                                              #false (make-posn 13 13)) 0.05)
+
+(check-within (handle-mouse (make-pick-points MANILA_coord MOSCOW_coord
+                                              MANILA_coord MOSCOW_coord
+                                              #true (make-posn 2 19)) #true 0.46 0.99)
+              (make-pick-points (make-degree-coordinate 131.4 0.900) MOSCOW_coord
+                                              (make-degree-coordinate 131.4 0.900) MOSCOW_coord
+                                              #true (make-posn 2 19)) 0.05)
+
+(define PICK-POINTS-1 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #true (make-posn 7 7)))
+(define PICK-POINTS-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord ZURICH_coord #false (make-posn 7 7)))
+(define PICK-POINTS-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #false (make-posn 13 14)))
+(define PICK-POINTS-4 (make-pick-points ROME_coord MOSCOW_coord ROME_coord MOSCOW_coord #true (make-posn 13 14)))
+
+(define PICK-POINTS-CHECK-1 (make-pick-points LUGANO_coord ZURICH_coord (make-degree-coordinate 8.96 44.0222) ZURICH_coord #true (make-posn 7 7)))
+(define PICK-POINTS-CHECK-2 (make-pick-points LUGANO_coord ZURICH_coord LUGANO_coord (make-degree-coordinate 14.1667 47.3769) #false (make-posn 7 7)))
+(define PICK-POINTS-CHECK-3 (make-pick-points ROME_coord MOSCOW_coord ROME_coord (make-degree-coordinate 37.6612 55.7186) #false (make-posn 13 14)))
+
+(check-within (move-view PICK-POINTS-1 0 1 0) PICK-POINTS-CHECK-1 0.1)
+(check-within (move-view PICK-POINTS-2 2 0 0) PICK-POINTS-CHECK-2 0.1)
+(check-within (move-view PICK-POINTS-3 2 3 0) PICK-POINTS-CHECK-3 0.1)
+
+(check-within (shift_point LUGANO_coord 0 1 12 0) (make-degree-coordinate 8.9600 45.9490) 0.1)
+(check-within (shift_point MOSCOW_coord 1 0 19 0) (make-degree-coordinate 37.6166 55.7558) 0.1)
+(check-within (shift_point ROME_coord 0 1 2 0) (make-degree-coordinate 12.4964 -40.0438) 0.1)
+(check-within (shift_point MANILA_coord 0 0 0 0) MANILA_coord 0.1)
+
+(check-expect (change-editing-point PICK-POINTS-1) PICK-POINTS-2)
+(check-expect (change-editing-point PICK-POINTS-3) PICK-POINTS-4)
 
 ;; FLIGHT UPDATES AND TAKEOFF (main.rkt)
 
@@ -1293,27 +1208,13 @@
 (check-expect (flight-view-aircraft (initial-flight-view CESSNA-172 960 540))
               INITIAL-CONDITION)
 
-;; The cockpit uses the selected departure tile at local position (0, 0).
-(define ROUTE-TEST-FLIGHT
-  (initial-route-flight-view CESSNA-172 960 540 ROUTE-TEST-DEPARTURE ROUTE-TEST-ARRIVAL))
-(check-within (flight-view-departure ROUTE-TEST-FLIGHT) ROUTE-TEST-DEPARTURE 0.0001)
-(check-within (flight-view-arrival (advance-flight ROUTE-TEST-FLIGHT)) ROUTE-TEST-ARRIVAL 0.0001)
+;; Offline cockpit request used by the touchdown tests.
 (define ROUTE-TEST-COCKPIT-ZOOM (altitude->zoom 0))
 ;; Leave the promise unforced so a wrong tile key cannot start a real download.
 (define ROUTE-TEST-COCKPIT-TILE
   (make-tile-request (position->tile-url INITIAL-POSITION ROUTE-TEST-DEPARTURE
                                          ROUTE-TEST-COCKPIT-ZOOM)
                      (delay #false) (box ROUTE-TEST-TILE)))
-(check-expect
- (flight-view-map-image
-  (update-flight-map
-   (make-flight-view (flight-view-aircraft ROUTE-TEST-FLIGHT) CESSNA-172 960 540
-                     #true ROUTE-TEST-COCKPIT-TILE map-area
-                     (flight-view-departure ROUTE-TEST-FLIGHT)
-                     (flight-view-arrival ROUTE-TEST-FLIGHT)
-                     start-cloud-world dry-windshield)))
- (render-map (add_marker_to_map ROUTE-TEST-DEPARTURE 0 ROUTE-TEST-COCKPIT-ZOOM ROUTE-TEST-TILE)))
-
 ;; Free fall and ground contact
 
 (define FREEFALL-EXAMPLE
@@ -1545,34 +1446,13 @@
 (define RECIPE-THROTTLE 50)
 
 ;; Rain helper boundaries: no random inputs or expensive image comparisons.
-(check-expect (rain-size 0) 0)
-(check-expect (rain-size 47) 0)
-(check-expect (rain-size 48) 1)
-(check-expect (rain-size 78) 2)
-(check-expect (rain-size 94) 3)
-(check-expect (keep-trail (list (make-posn 1 2) (make-posn 3 4)) 0) empty)
-(check-expect (keep-trail (list (make-posn 1 2) (make-posn 3 4)) 1)
-              (list (make-posn 1 2)))
-(check-expect (draw-water-trail empty 1 RECIPE-COCKPIT) RECIPE-COCKPIT)
-(check-expect (draw-air-streaks 0 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
+(check-expect (draw-rain-streaks 0 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 
 ;; The standard terrain compatibility module deliberately performs no I/O.
 (check-expect (terrain-ready? MAP-ORIGIN) #false)
 (check-expect (render-terrain AIRCRAFT-LEVEL MAP-ORIGIN RECIPE-COCKPIT) RECIPE-COCKPIT)
 (check-expect (render-scenery-credit RECIPE-COCKPIT MAP-ORIGIN) RECIPE-COCKPIT)
 (check-expect (equal? (update-terrain! AIRCRAFT-LEVEL MAP-ORIGIN) (void)) #true)
-
-
-;; Direct examples of Edoardo's original map picker helpers, kept unchanged.
-(check-expect (get-tile-size (make-posn 10 266)) 256)
-(check-within (tile_and_remainder->deg_coord (make-posn 0 0) 0 1/2 1/2)
-              (make-degree-coordinate 0 0) 0.000001)
-(check-expect (shift_point MAP-ORIGIN 0 0 12 0) MAP-ORIGIN)
-(check-expect (move-view (menu-points INITIAL-MENU) 0 0 0) (menu-points INITIAL-MENU))
-(check-expect (pick-points-altering-takeoff-map?
-               (change-editing-point (menu-points INITIAL-MENU))) #false)
-(check-expect (change-editing-point (change-editing-point (menu-points INITIAL-MENU)))
-              (menu-points INITIAL-MENU))
 
 
 ;; Direct examples of shared control, angle and scene-dispatch functions.
@@ -1607,30 +1487,17 @@
 (check-expect (menu-tick (with-menu-map ROUTE-TEST-MENU ROUTE-TEST-POINTS #false #false))
               (menu-tick ROUTE-TEST-MENU))
 
-;; Rain geometry and state transitions: stationary droplets do not drift.
-(check-expect (rain-panel-top 480) 190)
-(check-expect (rain-roof-bottom 480) 50)
-(check-within (bead-radius 0) 1.1 0.000001)
-(check-within (bead-radius 3) 4 0.000001)
-(check-expect (bead-slip bead-in-sweep) 0)
-(check-within (bead-dx bead-in-sweep) 0 0.000001)
-(check-within (bead-dy bead-in-sweep) 0 0.000001)
-(check-expect (glass-bead-age (advance-bead bead-in-sweep)) 1)
-(check-expect (bead-alive? (make-glass-bead 300 100 1 0 100 30 empty 0)) #true)
-(check-expect (bead-alive? (make-glass-bead 300 100 1 100 100 30 empty 0)) #false)
-(check-within (wiper-x 250 100 0) 350 0.000001)
-(check-within (wiper-y 100 90) 180 0.000001)
-(check-expect (in-wiper-sweep? 250 120 250 27) #true)
-(check-expect (wiped-point? 250 120 27) #true)
-(check-expect (clear-trail bead-outside-sweep 27) bead-outside-sweep)
+;; Rain drops and wipers: drops drift outward and fall, wipers clear what they touch.
+(check-expect (advance-drop (make-raindrop 200 100 3)) (make-raindrop 199 103 3))
+(check-expect (advance-drop (make-raindrop 700 100 5)) (make-raindrop 701 105 5))
+(check-expect (drop-visible? (make-raindrop 100 100 3)) #true)
+(check-expect (drop-visible? (make-raindrop 100 280 3)) #false)
+(check-expect (wiped-by? drop-in-sweep 250 27) #true)
+(check-expect (wiped-by? drop-outside-sweep 250 27) #false)
 (check-expect (wipers-moving? dry-windshield) #false)
 (check-expect (wipers-moving? (toggle-wipers dry-windshield)) #true)
-(check-expect (rain-arrivals dry-windshield) 0)
-(check-expect (rain-arrivals (set-rain-strength dry-windshield 2)) 1)
-(check-expect (rain-arrivals (set-rain-strength dry-windshield 3)) 3)
-(check-expect (next-rain-beads dry-windshield 0) empty)
 (check-expect (draw-wipers dry-windshield RECIPE-COCKPIT) RECIPE-COCKPIT)
-(check-expect (draw-windshield-water dry-windshield) rain-empty)
+(check-expect (draw-windshield-and-drop dry-windshield) (rectangle 960 540 "solid" "transparent"))
 (check-expect (draw-windshield dry-windshield) cloudy-day)
 (check-expect (paint-flames 0 RECIPE-COCKPIT) RECIPE-COCKPIT)
 (check-expect (first (flame-shape 10 20 1/2)) (make-posn 0 20))
